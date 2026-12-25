@@ -13,11 +13,15 @@ To host it on GitHub Pages: push this folder to a repo, then go to **Settings > 
 
 ## How to play
 
-Name the **killer**, the **weapon** and the **room** before time runs out. All three must be right.
+Name the **killer**, the **weapon**, the **room** and the **motive** before time runs out. All four must be right.
+
+New here? Pick **Guided case** on the title screen for a step-by-step first game.
 
 - **Walk:** tap the floor, or use the arrow keys or WASD.
 - **Search:** tap furniture with a marker. Costs 1 action.
-- **Question:** tap a person. Each question costs 1 action.
+- **Question:** tap a person. Each question costs 1 action. Some clues only come from people.
+- **Prove the room:** one sign of a struggle is a hint. Two signs in the same room are proof.
+- **Catch the killer:** if you hear a noise in a room, get there within 3 turns to find fresh tracks. Anyone with a red `!` saw something.
 - **End turn:** everyone else moves, including the killer.
 - **Case file:** logs clues, compares alibis and lets you rule things out.
 
@@ -32,7 +36,7 @@ Objects never lie. People might.
 - **63 characters:** 7 playable leads and 14 side characters per theme
 - **27 weapons:** 9 per theme
 - **9 twists** and **3 difficulty levels**
-- Autosave, and a case code to replay or share any case
+- Autosave, and a case code to replay or share any case. Codes with a `2`, like `MN2-VEX-1A2B3C`, use the current rules. Older codes without it still work and keep the original rules.
 
 ## Code layout
 
@@ -43,22 +47,25 @@ Objects never lie. People might.
 | `js/maps.js` | Original theme's maps, and the map builder |
 | `js/themes.js` | Theme switching and shared wording |
 | `js/theme-medieval.js`, `js/theme-cyber.js` | Characters, weapons, wording and maps for each new theme |
+| `js/dialogue.js` | Greetings, reactions and clue lines |
 | `js/case.js` | Generates each mystery |
 | `js/engine.js` | Rules, turns, events and the killer's behaviour |
 | `js/art-*.js` | Characters, furniture, rooms, icons and title scenes |
 | `js/view.js` | Camera, lighting, weather and animation |
 | `js/ui.js` | Screens, buttons and the flow of a turn |
+| `js/coach.js` | The guided first case |
 | `js/audio.js` | Sound cues and optional music |
 
 The scripts load in the order listed in `index.html`. Keep that order.
 
 ## Common edits
 
-- **Characters, weapons or text:** edit `js/data.js` or the matching `js/theme-*.js` file.
+- **Characters or weapons:** edit `js/data.js` or the matching `js/theme-*.js` file.
+- **What people say:** edit `js/dialogue.js`.
 - **Difficulty:** edit `LEVELS` in `js/data.js`.
 - **Rooms and furniture:** edit the `rooms` list of a map. Each furniture line is `type x y`. Add ` *Name` to make it searchable. Every room needs at least 3 searchable spots.
 
-Changing characters, weapons or maps can change what existing case codes produce.
+Changing characters, weapons, maps or clue lines can change what existing case codes produce.
 
 ## Credits
 
