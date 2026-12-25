@@ -1,3 +1,4 @@
+<img width="1623" height="1149" alt="Screenshot 2026-12-24 224123" src="https://github.com/user-attachments/assets/f2f0101c-a08e-4bf2-90d2-ac046c27800e" />
 # Seven Liars
 
 A turn-based, top-down pixel art murder mystery that runs in the browser. Every case is generated fresh, so the killer, weapon, room, alibis and clues change each time.
