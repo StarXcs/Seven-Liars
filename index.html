@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Seven Liars</title>
+<meta name="claude:search" content="A turn-based pixel art murder mystery game seen from above. The player picks a theme (1920s, medieval or cyberpunk), one of seven detectives and one of nine maps such as a mansion, a castle or a neon alley, then searches rooms, questions suspects, checks alibis and names who, with what and where. Every case is generated fresh. Similar in spirit to classic whodunit board games.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main id="title">
+  <section class="hero"><canvas id="sky" aria-hidden="true"></canvas><div class="herotext"><h1>Seven Liars</h1><p>One murder. Six suspects. A killer who is still walking the halls.</p></div></section>
+  <section class="setup">
+    <div id="resume" hidden><button class="btn red wide" id="b-resume">Resume your case</button></div>
+    <h2>Pick a theme</h2><p class="note">Each theme has its own cast, weapons and three maps.</p><div id="themes" class="maps"></div>
+    <h2>Where did it happen?</h2><div id="maps" class="maps"></div>
+    <h2>Who are you tonight?</h2><p class="note">You play one of the seven. The other six are the suspects.</p><div id="cast" class="cast"></div><div id="perk" class="perk"></div>
+    <h2>How hard?</h2><div id="levels" class="levels"></div>
+    <div class="go"><button class="btn red" id="b-start">Start a new case</button><button class="btn" id="b-random">Surprise me</button><button class="btn" id="b-daily">Today's case</button></div>
+    <details class="more"><summary>Case code, record and rules</summary>
+      <form id="codeform"><label for="code">Replay a case by its code</label><div class="row"><input id="code" autocomplete="off" spellcheck="false" placeholder="MN-VEX-1A2B3C"><button class="btn" type="submit">Open</button></div><p id="codemsg" class="note" role="status"></p></form>
+      <div id="record"></div><button class="btn" id="b-rules">How to play</button>
+    </details>
+  </section>
+</main>
+<main id="game" hidden>
+  <header id="top"><div class="clock"><b id="t-clock">12:00 AM</b><span id="t-left"></span></div><div class="meter"><span>Actions</span><b id="t-acts"></b></div><div class="meter"><span>Steps</span><b id="t-steps"></b></div><button class="btn small" id="b-menu">Menu</button></header>
+  <div id="stage"><canvas id="view" aria-label="Map view. Tap a floor tile to walk, a person to talk, furniture to search."></canvas><div id="plate"></div><button class="btn small" id="b-zoom">Zoom</button><div id="toasts" role="status"></div></div>
+  <footer id="dock"><p id="lead"></p><div id="chips"></div><nav id="bar"><button class="btn" id="b-file">Case file</button><button class="btn" id="b-map">Map</button><button class="btn" id="b-accuse">Accuse</button><button class="btn red" id="b-end">End turn</button></nav></footer>
+</main>
+<div id="modal" hidden><div id="sheet" role="dialog" aria-modal="true" tabindex="-1"></div></div>
+<script src="js/data.js"></script>
+<script src="js/maps.js"></script>
+<script src="js/themes.js"></script>
+<script src="js/theme-medieval.js"></script>
+<script src="js/theme-cyber.js"></script>
+<script src="js/case.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/art-people.js"></script>
+<script src="js/art-people-themes.js"></script>
+<script src="js/art-world.js"></script>
+<script src="js/art-medieval.js"></script>
+<script src="js/art-cyber.js"></script>
+<script src="js/art-title.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/view.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+// The picture behind the title for the newer themes. R(x, y, w, h, colour) draws on the title canvas.
+const bands = (R, w, gy, cols) => cols.forEach((q, i) => { const n = cols.length, y = Math.floor(gy * i / n); R(0, y, w, Math.ceil(gy / n) + 1, q); if (i) for (let k = 0; k < w; k += 4) { R(k, y - 2, 2, 2, q); R(k + 2, y - 5, 1, 1, q); } });
+const disc = (R, mx, my, r, a, b) => { for (let i = -r; i <= r; i++) { const s = Math.floor(Math.sqrt(r * r - i * i)); R(mx - s, my + i, s * 2, 1, i < r / 5 ? a : b); } };
+const HERO = {
+  medieval(R, w, h, cx, gy, t) {
+    bands(R, w, gy, ['#141a33', '#1d2a4c', '#2f4468', '#54667c', '#9a8a78', '#d0a068']); for (let i = 0; i < 40; i++) if ((i * 7) % 5) R((i * 53) % w, (i * 29) % Math.floor(gy * .45), 1, 1, Math.sin(t / 600 + i) > -.4 ? '#fff' : '#6a7aa0');
+    disc(R, cx - Math.min(76, Math.floor(w * .3)), Math.floor(h * .5), 17, '#f8edc8', '#e8d6a0');
+    for (let i = 0; i < w; i += 2) { const a = Math.floor(22 + Math.sin(i / 23) * 9 + Math.sin(i / 9) * 3); R(i, gy - a, 2, a, '#2a3448'); } for (let i = 0; i < w; i += 6) { const a = 9 + (i * 7) % 8; R(i, gy - a, 5, a, '#1a2632'); R(i + 1, gy - a - 4, 3, 4, '#1a2632'); }
+    const S = '#191620', S2 = '#221e2b', b = (a, y, q, s, col = S) => R(cx + a, gy - y, q, s, col), cren = (a, y, n, col = S) => { for (let i = 0; i < n; i++) b(a + i * 6, y + 4, 4, 5, col); };
+    b(-26, 74, 52, 74, S2); cren(-27, 74, 9, S2); b(-86, 40, 172, 40); cren(-86, 40, 29); for (const [a, y, q] of [[-92, 72, 26], [66, 72, 26], [-48, 88, 22], [26, 96, 24]]) { b(a, y, q, y); cren(a - 1, y, Math.ceil(q / 6)); } for (const [a, y, q] of [[-48, 92, 22], [26, 100, 24]]) for (let i = 0; i < q / 2; i++) b(a + i, y + i * 2, q - i * 2, 2, '#4a2430');
+    const flag = (a, y, c) => { b(a, y, 1, 16, '#6a5a4a'); for (let i = 0; i < 10; i++) b(a + 1 + i, y - 1 + Math.round(Math.sin(t / 260 + i / 2) * 1.2), 1, 6 - (i > 7 ? 2 : 0), c); }; flag(-37, 128, '#c8404a'); flag(38, 138, '#e0b04a'); flag(-79, 92, '#3b62b0'); flag(79, 92, '#c8404a');
+    [[-84, 56], [-75, 30], [73, 56], [82, 30], [-41, 70], [-41, 44], [36, 76], [36, 50], [-14, 56], [8, 56], [-3, 62]].forEach(([a, y], i) => { const on = Math.sin(t / 1500 + i * 2.3) > -.7; b(a, y, 5, 9, on ? '#f3b24e' : '#33283a'); b(a + 1, y + 1, 3, 1, on ? '#f3b24e' : '#33283a'); if (on) b(a + 2, y, 1, 9, '#a85a2a'); });
+    b(-11, 26, 22, 26, '#3a2618'); b(-9, 29, 18, 3, '#3a2618'); for (let i = 0; i < 5; i++) b(-9 + i * 4, 27, 1, 27, '#1a100a'); b(-11, 14, 22, 1, '#1a100a'); for (const a of [-20, 18]) { b(a, 20, 2, 8, '#5a4030'); const f = Math.floor(Math.abs(Math.sin(t / 90 + a)) * 3); b(a - 1, 24 + f, 4, 5 + f, '#f08a30'); b(a, 23 + f, 2, 3, '#f8d878'); }
+    R(0, gy, w, h - gy, '#2f3a26'); R(0, gy, w, 2, '#4a5a34'); for (let i = 0; i < w; i += 7) R(i + (i * 5) % 4, gy + 5 + (i * 13) % 22, 2, 2, i % 3 ? '#3f4e30' : '#252f1e'); R(cx - 16, gy, 32, h - gy, '#4a4238'); for (let i = 0; i < 16; i++) R(cx - 15 + (i * 11) % 28, gy + 2 + (i * 7) % 30, 4, 1, '#5e5448');
+  },
+  cyber(R, w, h, cx, gy, t) {
+    bands(R, w, gy, ['#090d22', '#121a3e', '#24246a', '#4a2a84', '#8a2f8e', '#d8428a']);
+    disc(R, cx + Math.min(66, Math.floor(w * .26)), Math.floor(h * .56), 24, '#ffb04a', '#ff5a8a'); for (let i = 0; i < 5; i++) R(cx + Math.min(66, Math.floor(w * .26)) - 25, Math.floor(h * .56) + 3 + i * 5, 50, 1 + (i >> 1), ['#8a2f8e', '#8a2f8e', '#a8348c', '#b83a8c', '#c83e8a'][i]);
+    for (let i = 0; i < w; i += 13) { const a = 26 + (i * 37) % 44; R(i, gy - a, 12, a, '#241c52'); for (let j = 0; j < 4; j++) if ((i + j * 3) % 4) R(i + 2 + (j * 5) % 8, gy - a + 5 + j * 9, 2, 1, '#6a4a9a'); }
+    const bl = [[-118, 50, 26], [-92, 84, 24], [-66, 62, 28], [-38, 100, 22], [-14, 74, 30], [18, 112, 24], [44, 66, 26], [72, 92, 24], [98, 54, 26], [126, 76, 26], [-146, 72, 26], [152, 48, 30], [-176, 56, 28], [184, 84, 26]];
+    bl.forEach(([a, y, q], n) => { const X = cx + a; R(X, gy - y, q, y, n % 2 ? '#0e1230' : '#131838'); R(X, gy - y, q, 1, n % 2 ? '#4af0ff' : '#ff4ab0'); for (let j = 0; j * 6 < y - 8; j++) for (let i = 0; i * 5 < q - 5; i++) { const z = hash(i + n * 9, j, 3); if (z > .5) R(X + 3 + i * 5, gy - y + 5 + j * 6, 2, 3, z > .94 ? '#ff4ab0' : z > .88 ? '#4af0ff' : z > .68 ? '#f3c25e' : '#2a3060'); } });
+    const on = i => Math.sin(t / 340 + i * 3) > -.92; const sg = (a, y, q, s, c, d, i) => { if (!on(i)) return; const X = cx + a, Y = gy - y; R(X, Y, q, s, '#0a0c1e'); R(X, Y, q, 1, c); R(X, Y + s - 1, q, 1, c); R(X, Y, 1, s, c); R(X + q - 1, Y, 1, s, c); for (let k = 3; k < (s > q ? s : q) - 3; k += 4) s > q ? R(X + 3, Y + k, q - 6, 2, d) : R(X + k, Y + 3, 2, s - 6, d); };
+    sg(-34, 84, 10, 34, '#ff4ab0', '#ffd0ea', 1); sg(24, 92, 10, 30, '#4af0ff', '#d8fcff', 2); sg(-62, 52, 22, 11, '#ffe04a', '#ff9a3a', 3); sg(48, 56, 20, 11, '#6cff8a', '#d8ffe4', 4); sg(-88, 70, 9, 24, '#a878ff', '#e4d4ff', 5);
+    for (let i = 0; i < 3; i++) { const X = ((t / (18 + i * 7) + i * 120) % (w + 60)) - 30, Y = Math.floor(gy * .38) + i * 13; R(Math.round(X), Y, 11, 3, '#1c2450'); R(Math.round(X) + 2, Y - 2, 6, 2, '#2c3a78'); R(Math.round(X) + 10, Y + 1, 2, 1, '#ffe04a'); R(Math.round(X) - 1, Y + 1, 2, 1, '#ff4ab0'); }
+    R(0, gy, w, h - gy, '#141a30'); R(0, gy, w, 1, '#4af0ff'); for (let i = 0; i < w; i += 11) { const c = ['#ff4ab0', '#4af0ff', '#f3c25e', '#a878ff'][(i / 11 | 0) % 4]; R(i, gy + 6 + (i * 13) % 22, 6 + (i % 5), 1, c); R(i + 2, gy + 8 + (i * 13) % 22, 4, 1, shade(c, .45)); }
+  }
+};
