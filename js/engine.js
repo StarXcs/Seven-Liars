@@ -4,20 +4,21 @@ const Engine = {
     setTheme(MAPS[opt.map].theme); const M = buildMap(opt.map), C = makeCase(opt, M), L = LEVELS[opt.diff], rng = makeRng(opt.seed ^ 0x5bd1e995);
     const tw = k => C.twists.includes(k);
     const S = {
-      ver: 1, opt, C, turn: 0, max: L.turns - (tw('short') ? 5 : 0), steps: 0, acts: 0, pos: M.start.slice(), face: 'u',
+      ver: 1, opt, C, turn: 0, max: (C.v === 2 ? L.turns2 : L.turns) - (tw('short') ? 5 : 0), steps: 0, acts: 0, pos: M.start.slice(), face: 'u',
       npcs: {}, ev: [], asked: {}, freeAsk: {}, freeSearch: {}, searched: {}, bodies: [{ id: C.victim, x: M.body[0], y: M.body[1], room: 'hub', found: 1, exam: 0, first: 1 }],
       marks: {}, cleared: {}, tools: {}, coffee: 0, blackout: 0, nextDark: 4 + rng.int(4), phone: null, nextPhone: 5 + rng.int(4), locked: {}, pass: {},
       acc: L.acc, wrong: [], feed: [], over: null, seenAt: {}, kills: 0, nextKill: L.grace + rng.int(4) - (tw('serial') ? 3 : 0), moved: 0, burned: 0, attacked: 0, note: 0, prints: [], rs: 0
     };
     if (C.sealed) S.locked[C.sealed] = 999;
     if (perkOf(opt.me) === 'trap') for (const p of C.passages) for (const r of p) S.pass[r] = 1;
-    const G = { S, M, C, L, rng, vis: null };
+    const G = { S, M, C, L, rng, v2: C.v === 2, vis: null };
     const taken = new Set([M.at(...S.pos), M.at(...M.body)]);
     for (const id of [...C.suspects, ...C.witnesses]) {
       const room = rng.chance(0.3) ? 'hub' : rng.pick(M.roomIds.filter(r => r !== C.sealed));
       const spot = Engine.freeTile(G, room, taken); taken.add(M.at(...spot));
       S.npcs[id] = { x: spot[0], y: spot[1], alive: 1, wait: rng.int(4), goal: null, face: rng.pick(['d', 'l', 'r']) };
     }
+    if (G.v2) Object.assign(S, { nextPlot: 2 + rng.int(3), plot: null, plotWait: 0, cuts: 0, fresh: null, tips: {}, signs: {} });
     Engine.refill(G); Engine.look(G);
     return G;
   },
@@ -25,7 +26,7 @@ const Engine = {
   load(str) {
     const S = typeof str === 'string' ? JSON.parse(str) : str; if (!S || S.ver !== 1) throw new Error('old save');
     setTheme(MAPS[S.opt.map].theme); const M = buildMap(S.opt.map), rng = makeRng(1); rng.set(S.rs);
-    const G = { S, M, C: S.C, L: LEVELS[S.opt.diff], rng, vis: null }; Engine.look(G); return G;
+    const G = { S, M, C: S.C, L: LEVELS[S.opt.diff], rng, v2: S.C.v === 2, vis: null }; Engine.look(G); return G;
   },
   tw: (G, k) => G.C.twists.includes(k),
   refill(G) { const S = G.S; S.steps = perkOf(S.opt.me) === 'stride' ? 20 : 15; S.acts = 3 + (S.coffee > 0 ? 1 : 0); S.freeAskUsed = 0; },
@@ -104,6 +105,12 @@ const Engine = {
     let e = null; const V = PEOPLE[C.victim].short;
     if (it) switch (it.k) {
       case 'scene': e = { type: 'scene', icon: 'blood', solid: 1, title: 'Signs of a struggle', text: `${THEME.tx.scene} ${V} died here, in the ${where}.` }; Engine.mark(G, 'r:' + spot.room, 'yes'); break;
+      case 'scuff': case 'token': { // one sign is only a hint, both in one room is proof
+        const S2 = S.signs[spot.room] || (S.signs[spot.room] = {}), was = S2.scuff || S2.token; S2[it.k] = 1; const both = S2.scuff && S2.token;
+        e = { type: 'sign', sign: it.k, icon: it.k === 'scuff' ? 'blood' : 'button', solid: 1, title: both ? 'Two signs, one room' : it.k === 'scuff' ? 'Signs of a scuffle' : 'A torn button',
+          text: (it.k === 'scuff' ? `Scrapes on the floor and a hurried clean-up.` : `It matches the coat ${V} was wearing.`) + (both && was ? ` Together with the ${it.k === 'scuff' ? 'torn button' : 'scuffle'}, that settles it. ${V} died here, in the ${where}.` : it.k === 'scuff' ? ` It could be the murder. It could be a clumsy guest. Ask around, or find a second sign here.` : ` ${V} was in this room tonight, but maybe not at the end. Ask around, or find a second sign here.`) };
+        if (both) { S.sceneKnown = spot.room; Engine.mark(G, 'r:' + spot.room, 'yes'); } break;
+      }
       case 'used': e = { type: 'used', icon: it.w, w: it.w, solid: 1, title: 'The ' + WEAPONS[it.w].name, text: `Wiped clean, but not well enough. This is the murder weapon.` }; Engine.mark(G, 'w:' + it.w, 'yes'); break;
       case 'weapon': e = { type: 'weapon', icon: it.w, w: it.w, solid: 1, title: WEAPONS[it.w].name, text: `Dusty and unused. It is not the murder weapon.` }; Engine.exclude(G, 'w:' + it.w, 'clean'); break;
       case 'trace': e = { type: 'trace', icon: it.kind, kind: it.kind, val: it.val, planted: it.planted, solid: 1, title: 'Trace: ' + TRAITS[it.kind].show(it.val), text: TRAITS[it.kind].trace(it.val) + (it.planted ? ' Odd. It sits dead centre, as if set out for you.' : '') }; break;
@@ -149,8 +156,9 @@ const Engine = {
   askCost(G, id) { return perkOf(G.S.opt.me) === 'charm' && !G.S.freeAsk[id] ? 0 : 1; },
   ask(G, id, q) {
     const { S, C } = G; S.acts -= Engine.askCost(G, id); S.freeAsk[id] = 1; (S.asked[id] || (S.asked[id] = {}))[q] = 1;
+    if (q === 's') { const t = S.tips[id]; delete S.tips[id]; delete S.asked[id].s; return Engine.add(G, { type: 'sight', icon: 'eye', who: id, pair: t.pair, at: t.turn, title: `${P(id)} saw someone`, text: t.text, room: t.room }); }
     if (q === 'o') return Engine.add(G, { type: 'odd', icon: 'eye', who: id, fact: C.odd[id].k, title: P(id) + ' noticed something', text: C.odd[id].text });
-    if (q === 'g') return Engine.add(G, { type: 'gossip', icon: 'talk', who: id, about: C.gossip[id].who, title: `${P(id)} on ${P(C.gossip[id].who)}`, text: C.gossip[id].text });
+    if (q === 'g') return Engine.add(G, { type: 'gossip', icon: 'talk', who: id, about: C.gossip[id].who, ...(G.v2 ? { m: C.gossip[id].m } : {}), title: `${P(id)} on ${P(C.gossip[id].who)}`, text: C.gossip[id].text });
     return null;
   },
   // A suspect can be confronted once you hold a statement that clashes with theirs.
@@ -160,10 +168,10 @@ const Engine = {
     const { S, C } = G, l = C.liars[id]; S.acts--; S.asked[id].c = 1;
     if (l && (G.S.cleared['s:' + id] || G.rng.chance(0.55))) {
       S.cleared['s:' + id] = 'confessed'; Engine.mark(G, 's:' + id, 'no');
-      return Engine.add(G, { type: 'confess', icon: 'talk', who: id, solid: 1, title: P(id) + ' cracks', text: `"Fine! I was in the ${G.M.rooms[l.room].name}, ${l.secret.did}. That is all, I swear." The details check out.` });
+      return Engine.add(G, { type: 'confess', icon: 'talk', who: id, solid: 1, title: P(id) + ' cracks', text: (G.v2 ? factText('confess', { r: G.M.rooms[l.room].name, did: l.secret.did }, G.rng) : `"Fine! I was in the ${G.M.rooms[l.room].name}, ${l.secret.did}. That is all, I swear."`) + ' The details check out.' });
     }
     const bluff = ['"Then somebody else is lying. Not me."', '"I have nothing to add."', '"Clocks were wrong all night. Ask anyone."', '"Prove it."'];
-    return Engine.add(G, { type: 'refuse', icon: 'talk', who: id, title: P(id) + ' will not budge', text: G.rng.pick(bluff) + ' The killer would say that. So would someone with a secret.' });
+    return Engine.add(G, { type: 'refuse', icon: 'talk', who: id, title: P(id) + ' will not budge', text: G.rng.pick(G.v2 ? VOICES[VOICE[id]].bluff : bluff) + ' The killer would say that. So would someone with a secret.' });
   },
   answerPhone(G) {
     const { S, C } = G; S.phone = null;
@@ -175,12 +183,18 @@ const Engine = {
     if (wrongW.length) { const w = G.rng.pick(wrongW); Engine.exclude(G, 'w:' + w, 'phone'); return Engine.add(G, { type: 'phone', icon: 'phone', w, solid: 1, title: THEME.tx.call + ': not the ' + WEAPONS[w].name, text: THEME.tx.callWeapon(WEAPONS[w].name) }); }
     S.acts++; return Engine.add(G, { type: 'phone', icon: 'phone', title: THEME.tx.call + ': keep going', text: THEME.tx.callNone });
   },
-  accuse(G, who, w, r) {
-    const { S, C } = G, right = who === C.killer && w === C.weapon && r === C.scene, hits = (who === C.killer) + (w === C.weapon) + (r === C.scene);
+  accuse(G, who, w, r, why) {
+    const { S, C } = G, reason = G.v2 ? why === C.motives[C.killer] : true, right = who === C.killer && w === C.weapon && r === C.scene && reason, hits = (who === C.killer) + (w === C.weapon) + (r === C.scene) + (G.v2 && reason ? 1 : 0);
     if (right) { S.over = { win: 1, why: 'solved' }; S.over.score = Engine.score(G); return { right, hits }; }
     S.acc--; S.wrong.push([who, w, r, hits]);
     if (S.acc <= 0) S.over = { win: 0, why: 'wrong', score: 0 };
     return { right, hits };
+  },
+  // Everything said or found about why a suspect might have done it: { motive: { by: [names], proof } }.
+  motiveClaims(G, id) {
+    const out = {}, at = m => out[m] || (out[m] = { by: [], proof: 0 });
+    for (const e of G.S.ev) { if (e.type === 'motive' && e.who === id) at(G.C.motives[id]).proof = 1; if (e.type === 'gossip' && e.about === id && e.m) at(e.m).by.push(e.who); if (e.type === 'over' && e.about === id) at(G.C.motives[id]).heard = 1; }
+    return out;
   },
   score(G) {
     const S = G.S, saved = G.C.witnesses.filter(w => S.npcs[w].alive).length;
@@ -196,7 +210,7 @@ const Engine = {
     if (S.turn >= S.max) { S.over = { win: 0, why: 'time', score: 0 }; return out; }
     if (S.blackout > 0 && --S.blackout === 0) say('light', ...THEME.tx.light);
     for (const r in S.locked) if (S.locked[r] <= S.turn && S.locked[r] !== 999) { delete S.locked[r]; say('door', 'A door gives way', `The ${M.rooms[r].name} is open again.`); }
-    S.prints = S.prints.filter(p => S.turn - p[2] < 4);
+    S.prints = S.prints.filter(p => S.turn - p[2] < 4); if (S.fresh && S.fresh.until < S.turn) S.fresh = null;
     const gather = S.turn === 12 || S.turn === 24;
     if (gather) { say('gong', THEME.tx.gong[S.turn === 12 ? 0 : 1], `Everyone is called to the ${M.D.hubName}.`); }
     Engine.moveAll(G, out, gather);
@@ -229,13 +243,16 @@ const Engine = {
       if (gather) { n.goal = Engine.freeTile(G, 'hub', stay); n.wait = 2; stay.add(M.at(...n.goal)); }
       if (!n.goal) {
         const hunting = id === C.killer && S.turn >= S.nextKill && S.kills < G.L.kills;
-        if (n.wait > 0 && !hunting) { n.wait--; continue; }
+        const plotting = G.v2 && id === C.killer && !hunting && S.turn >= S.nextPlot, plots = plotting ? Engine.plotRooms(G) : [];
+        if (plotting && plots.includes(here) && (S.plot !== here || S.plotWait > 0)) { if (S.plot !== here) { S.plot = here; S.plotWait = 4; } S.plotWait--; continue; } // lurks until the room is empty
+        if (n.wait > 0 && !hunting && !(plots.length && S.plot !== here)) { n.wait--; continue; }
         let room = null;
         if (hunting) { // looking for a witness on their own
           const alone = C.witnesses.filter(w => S.npcs[w].alive && M.roomIds.includes(Engine.roomAt(G, S.npcs[w].x, S.npcs[w].y)) && !ids.some(o => o !== w && o !== id && Engine.roomAt(G, S.npcs[o].x, S.npcs[o].y) === Engine.roomAt(G, S.npcs[w].x, S.npcs[w].y)));
           if (alone.length) room = Engine.roomAt(G, S.npcs[alone[0]].x, S.npcs[alone[0]].y);
         }
-        if (id === C.killer && !room && S.turn > 5 && rng.chance(0.4)) { // drifts back to unfound evidence
+        if (plots.length) { const p = plots.filter(r => r !== here && r !== Engine.here(G)); if (p.length) { room = rng.pick(p); S.plot = null; } }
+        if (!G.v2 && id === C.killer && !room && S.turn > 5 && rng.chance(0.4)) { // drifts back to unfound evidence
           const hot = Object.keys(C.spots).filter(s => ['trace', 'used'].includes(C.spots[s].k) && !C.spots[s].planted && !S.searched[s]).map(s => s.split(':')[0]).filter(r => !(S.locked[r] > S.turn));
           if (hot.length) room = rng.pick(hot);
         }
@@ -245,7 +262,7 @@ const Engine = {
       }
       const p = Engine.path(G, [n.x, n.y], n.goal);
       if (!p) { stay.delete(M.at(...n.goal)); n.goal = null; n.wait = 1; stay.add(M.at(n.x, n.y)); continue; }
-      let walk = p.slice(0, id === C.killer && S.turn >= S.nextKill && !Engine.canSee(G, n.x, n.y) ? 13 : 9);
+      let walk = p.slice(0, id === C.killer && (S.turn >= S.nextKill || (G.v2 && S.turn >= S.nextPlot)) && !Engine.canSee(G, n.x, n.y) ? 13 : 9);
       while (walk.length) { const [x, y] = walk[walk.length - 1]; if (Engine.npcAt(G, x, y, id) || (x === S.pos[0] && y === S.pos[1]) || M.t[M.at(x, y)] === T_DOOR) walk.pop(); else break; }
       if (walk.length) {
         out.moves[id] = [[n.x, n.y], ...walk]; const [x, y] = walk[walk.length - 1], [px, py] = walk[walk.length - 2] || [n.x, n.y];
@@ -270,8 +287,9 @@ const Engine = {
     if (S.kills < G.L.kills && S.turn >= S.nextKill && company.length === 1 && C.witnesses.includes(company[0]) && rng.chance(0.85)) {
       const v = company[0], n = S.npcs[v], kind = S.kills === 0 ? C.spare : rng.pick(C.traceKinds); n.alive = 0; n.goal = null; S.kills++;
       S.nextKill = S.turn + (Engine.tw(G, 'serial') ? 5 : 9) + rng.int(4);
-      S.bodies.push({ id: v, x: n.x, y: n.y, room, found: 0, exam: 0, turn: S.turn, kind, val: C.traits[C.killer][kind], saw: Engine.visible(G).filter(i => C.suspects.includes(i)) }); k.wait = 0; return;
+      S.bodies.push({ id: v, x: n.x, y: n.y, room, found: 0, exam: 0, turn: S.turn, kind, val: C.traits[C.killer][kind], saw: Engine.visible(G).filter(i => C.suspects.includes(i)) }); k.wait = 0; if (G.v2) Engine.sighting(G, room, v); return;
     }
+    if (G.v2) return Engine.scheme(G, say, room, company);
     if (company.length) return;
     const clean = Engine.tw(G, 'clean'), cap = clean ? 2 : 1;
     // destroy a trace, but never so many that the case cannot be solved
@@ -289,6 +307,44 @@ const Engine = {
       if (from) { const to = rng.shuffle(M.roomIds.filter(r => r !== room && r !== C.scene && !S.locked[r]).flatMap(r => M.spots[r])).find(s => !C.spots[s.id] && !S.searched[s.id]); if (to) { C.spots[to.id] = C.spots[from]; C.spots[from] = { k: 'moved', turn: S.turn }; S.moved++; } }
     }
   },
+  // ---- plots under the current rules ----
+  // Traces the killer may still destroy without making the case impossible.
+  burnable(G) {
+    const { S, C } = G; if (S.burned >= (Engine.tw(G, 'clean') ? 2 : 1)) return [];
+    const left = Object.entries(C.spots).filter(([s, i]) => i.k === 'trace' && !i.planted && !S.searched[s]), known = S.ev.filter(e => e.type === 'trace' && !e.planted).map(e => e.kind);
+    return left.filter(([s, i]) => { const rest = [...new Set([C.told, ...known, ...left.filter(l => l[0] !== s).map(l => l[1].kind)])], m = C.suspects.filter(x => rest.every(q => C.traits[x][q] === C.traits[C.killer][q])); return m.filter(x => !C.liars[x]).length === 1; }).map(l => l[0]);
+  },
+  weaponSpot: G => G.S.moved < 2 ? Object.keys(G.C.spots).find(s => G.C.spots[s].k === 'used' && !G.S.searched[s]) : null,
+  plotRooms(G) { const w = Engine.weaponSpot(G), l = Engine.burnable(G).map(s => s.split(':')[0]); if (w) l.push(w.split(':')[0]); return [...new Set(l)].filter(r => !(G.S.locked[r] > G.S.turn)); },
+  scheme(G, say, room, company) {
+    const { S, M, C, rng } = G; if (S.turn < S.nextPlot) return;
+    if (!company.length) {
+      const w = Engine.weaponSpot(G), burn = Engine.burnable(G).filter(s => s.startsWith(room + ':')), can = [...(burn.length ? ['burn'] : []), ...(w && w.startsWith(room + ':') ? ['move'] : [])];
+      if (can.length) {
+        if (rng.pick(can) === 'burn') { C.spots[burn[0]] = { k: 'ash', turn: S.turn }; S.burned++; }
+        else {
+          const to = rng.shuffle(M.roomIds.filter(r => r !== room && r !== C.scene && !S.locked[r]).flatMap(r => M.spots[r])).find(s => !C.spots[s.id] && !S.searched[s.id]); if (!to) return;
+          C.spots[to.id] = C.spots[w]; C.spots[w] = { k: 'moved', turn: S.turn }; S.moved++;
+        }
+        S.plot = null; S.nextPlot = S.turn + (Engine.tw(G, 'clean') ? 2 : 4) + rng.int(3); S.npcs[C.killer].wait = 0; Engine.stir(G, say, room); return;
+      }
+    }
+    // nothing to tidy here: sometimes the killer cuts the lights instead
+    if (S.turn >= 7 && !S.blackout && S.cuts < 2 && rng.chance(0.16)) { S.cuts++; S.blackout = 2; S.nextPlot = S.turn + 4; const z = M.D.zones[M.rooms[room].zone]; say('dark', THEME.tx.dark[0], `This was no accident. Somebody did it from ${z}.` + (S.tools.lantern ? ' ' + THEME.tx.dark[2] : '')); Engine.add(G, { type: 'cut', icon: 'lantern', solid: 1, title: 'Sabotage', text: `At ${Engine.clock(S.turn)} somebody put out the lights from ${z}. ` + Engine.inSight(G), room }); }
+  },
+  inSight(G) { const l = Engine.visible(G).filter(i => G.C.suspects.includes(i)); return l.length ? `You had ${listNames(l)} in sight just then.` : 'You had no suspects in sight just then.'; },
+  // The killer was just busy in this room. Leave fresh tracks, maybe a noise, maybe somebody who saw.
+  stir(G, say, room) {
+    const { S, M, C, rng } = G, k = S.npcs[C.killer], got = S.ev.filter(e => e.type === 'trace').map(e => e.kind), kinds = Object.keys(TRAITS).filter(q => !got.includes(q)), kind = rng.pick(kinds.length ? kinds : Object.keys(TRAITS));
+    S.fresh = { room, x: k.x, y: k.y, until: S.turn + 3, kind }; Engine.sighting(G, room);
+    if (rng.chance(0.8)) { const n = M.rooms[room].name; say('stir', `A noise in the ${n}`, `Get there within 3 turns and the tracks will still be fresh.`, { room }); Engine.add(G, { type: 'stir', icon: 'foot', solid: 1, room, title: `A noise in the ${n}`, text: `Somebody was up to something at ${Engine.clock(S.turn)}. ` + Engine.inSight(G) }); }
+  },
+  sighting(G, room, dead) {
+    const { S, M, C, rng } = G, r = M.rooms[room].r, cx = r[0] + r[2] / 2, cy = r[1] + r[3] / 2, d = i => Math.abs(S.npcs[i].x - cx) + Math.abs(S.npcs[i].y - cy);
+    const near = Object.keys(S.npcs).filter(i => i !== C.killer && i !== dead && S.npcs[i].alive).sort((a, b) => d(a) - d(b)), who = near.find(i => d(i) < 22 && !S.tips[i]), other = near.find(i => i !== who && C.suspects.includes(i)); if (!who || !other) return;
+    const pair = rng.shuffle([C.killer, other]); S.tips[who] = { turn: S.turn, room, pair, text: factText('sight', { a: P(pair[0]), b: P(pair[1]), room: M.rooms[room].name, time: Engine.clock(S.turn) }, rng) };
+  },
+  tracks(G) { const { S, C } = G, f = S.fresh, v = C.traits[C.killer][f.kind]; S.fresh = null; return Engine.add(G, { type: 'trace', icon: f.kind, kind: f.kind, val: v, solid: 1, title: 'Fresh tracks: ' + TRAITS[f.kind].show(v), text: TRAITS[f.kind].trace(v) + ' Whoever left it was here minutes ago.' }); },
   logDeath(G, b) {
     if (b.first || b.logged) return; b.logged = 1; const S = G.S, V = PEOPLE[b.id].name, c = b.saw || [];
     for (const id of c) { S.cleared['s:' + id] = 'eyes'; Engine.mark(G, 's:' + id, 'no'); }

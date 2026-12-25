@@ -138,7 +138,7 @@ let TWISTS = {
 };
 
 const LEVELS = {
-  easy: { name: 'Amateur', turns: 36, acc: 3, twists: 0, kills: 1, grace: 9, auto: true, mult: 1, text: '36 turns, 3 accusations, no twist. Your case file marks proof for you.' },
-  normal: { name: 'Inspector', turns: 30, acc: 2, twists: 1, kills: 2, grace: 5, auto: true, mult: 1.5, text: '30 turns, 2 accusations, 1 random twist.' },
-  hard: { name: 'Legend', turns: 26, acc: 1, twists: 2, kills: 3, grace: 4, auto: false, mult: 2.5, text: '26 turns, 1 accusation, 2 twists. You mark the case file yourself.' }
+  easy: { name: 'Amateur', turns: 36, turns2: 42, acc: 3, twists: 0, kills: 1, grace: 9, auto: true, mult: 1, text: '42 turns, 3 accusations, no twist. Your case file marks proof for you.' },
+  normal: { name: 'Inspector', turns: 30, turns2: 34, acc: 2, twists: 1, kills: 2, grace: 5, auto: true, mult: 1.5, text: '34 turns, 2 accusations, 1 random twist.' },
+  hard: { name: 'Legend', turns: 26, turns2: 30, acc: 1, twists: 2, kills: 3, grace: 4, auto: false, mult: 2.5, text: '30 turns, 1 accusation, 2 twists. You mark the case file yourself.' }
 };

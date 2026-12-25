@@ -9,6 +9,7 @@ const Sound = {
     switch (k) {
       case 'clue': n(523, 0, .3); n(622, .09, .3); n(784, .18, .5); break;
       case 'big': n(392, 0, .4, .09); n(523, .12, .4, .09); n(659, .24, .4, .09); n(784, .36, .8, .1); break;
+      case 'stir': n(150, 0, .13, .08, 'sine'); n(128, .15, .16, .08, 'sine'); break;
       case 'none': n(196, 0, .18, .05); break;
       case 'talk': n(440, 0, .12, .05); n(494, .07, .14, .05); break;
       case 'turn': n(110, 0, .22, .07, 'sine'); n(880, .02, .05, .02, 'square'); break;

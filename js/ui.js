@@ -6,8 +6,9 @@ const facePic = (id, mood) => pic(portrait(id, mood));
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('sevenliars.' + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('sevenliars.' + k, JSON.stringify(v)); } catch (e) { } }, del(k) { try { localStorage.removeItem('sevenliars.' + k); } catch (e) { } } };
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const MAPCODE = { manor: 'M', liner: 'L', peak: 'P', castle: 'C', abbey: 'A', village: 'V', tower: 'T', alley: 'N', ring: 'R' }, LVCODE = { easy: 'E', normal: 'N', hard: 'H' };
-const codeOf = o => MAPCODE[o.map] + LVCODE[o.diff] + '-' + o.me.toUpperCase() + '-' + (o.seed >>> 0).toString(36).toUpperCase();
-function parseCode(s) { const m = /^\s*([MLPCAVTNR])([ENH])-([A-Z]+)-([0-9A-Z]{1,7})\s*$/i.exec(s); if (!m) return null; const f = (o, v) => Object.keys(o).find(k => o[k] === v.toUpperCase()), me = m[3].toLowerCase(), seed = parseInt(m[4], 36), T = THEMES[MAPS[f(MAPCODE, m[1])].theme]; return T.CAST[me] && seed <= 0xffffffff ? { map: f(MAPCODE, m[1]), diff: f(LVCODE, m[2]), me, seed } : null; }
+const RULES = 2; // new cases use these rules; codes without the 2 keep the original ones
+const codeOf = o => MAPCODE[o.map] + LVCODE[o.diff] + (o.v === 2 ? '2' : '') + '-' + o.me.toUpperCase() + '-' + (o.seed >>> 0).toString(36).toUpperCase();
+function parseCode(s) { const m = /^\s*([MLPCAVTNR])([ENH])(2?)-([A-Z]+)-([0-9A-Z]{1,7})\s*$/i.exec(s); if (!m) return null; const f = (o, v) => Object.keys(o).find(k => o[k] === v.toUpperCase()), me = m[4].toLowerCase(), seed = parseInt(m[5], 36), T = THEMES[MAPS[f(MAPCODE, m[1])].theme]; return T.CAST[me] && seed <= 0xffffffff ? { map: f(MAPCODE, m[1]), diff: f(LVCODE, m[2]), me, seed, ...(m[3] ? { v: 2 } : {}) } : null; }
 
 const App = {
   G: null, busy: false, trip: null, sel: null, pick: Object.assign({ map: 'manor', me: 'vex', diff: 'normal' }, store.get('pick')), leads: store.get('leads') !== false,
@@ -33,14 +34,16 @@ const App = {
   },
   newSeed: () => (Math.random() * 0xffffffff) >>> 0,
   wire() {
-    $('b-start').onclick = () => this.start({ ...this.pick, seed: this.newSeed() });
-    $('b-random').onclick = () => { const k = o => { const a = Object.keys(o); return a[Math.random() * a.length | 0]; }; this.pick.map = k(MAPS); this.pick.me = k(THEMES[MAPS[this.pick.map].theme].CAST); this.buildSetup(); this.start({ ...this.pick, seed: this.newSeed() }); };
-    $('b-daily').onclick = () => { const d = new Date(), n = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(), r = makeRng(n); const map = r.pick(Object.keys(MAPS)); this.start({ map, me: r.pick(Object.keys(THEMES[MAPS[map].theme].CAST)), diff: 'normal', seed: n }); };
+    $('b-start').onclick = () => this.start({ ...this.pick, seed: this.newSeed(), v: RULES });
+    $('b-guide').onclick = () => { store.set('ruled', 1); this.start({ ...this.pick, diff: 'easy', seed: this.newSeed(), v: RULES }, true); };
+    $('b-random').onclick = () => { const k = o => { const a = Object.keys(o); return a[Math.random() * a.length | 0]; }; this.pick.map = k(MAPS); this.pick.me = k(THEMES[MAPS[this.pick.map].theme].CAST); this.buildSetup(); this.start({ ...this.pick, seed: this.newSeed(), v: RULES }); };
+    $('b-daily').onclick = () => { const d = new Date(), n = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(), r = makeRng(n); const map = r.pick(Object.keys(MAPS)); this.start({ map, me: r.pick(Object.keys(THEMES[MAPS[map].theme].CAST)), diff: 'normal', seed: n, v: RULES }); };
     $('b-resume').onclick = () => { try { Sound.start(); this.enter(Engine.load(store.get('save')), true); } catch (e) { store.del('save'); this.buildSetup(); } };
-    $('codeform').onsubmit = e => { e.preventDefault(); const o = parseCode($('code').value); $('codemsg').textContent = o ? '' : 'That code does not match a case. It looks like MN-VEX-1A2B3C.'; if (o) { this.pick = { map: o.map, me: o.me, diff: o.diff }; this.start(o); } };
+    $('codeform').onsubmit = e => { e.preventDefault(); const o = parseCode($('code').value); $('codemsg').textContent = o ? '' : 'That code does not match a case. It looks like MN2-VEX-1A2B3C.'; if (o) { this.pick = { map: o.map, me: o.me, diff: o.diff }; this.start(o); } };
     $('b-rules').onclick = () => this.rules();
     $('b-file').onclick = () => this.act(() => this.caseFile()); $('b-map').onclick = () => this.act(() => this.mapSheet()); $('b-accuse').onclick = () => this.act(() => this.accuse()); $('b-end').onclick = () => this.act(() => this.endTurn());
     $('b-menu').onclick = () => this.act(() => this.menu()); $('b-zoom').onclick = () => View.cycleZoom();
+    new MutationObserver(() => Coach.update()).observe($('sheet'), { childList: true });
     // tap to act, drag to look around
     const v = $('view'); let p0 = null;
     v.onpointerdown = e => { p0 = { x: e.clientX, y: e.clientY, dx: View.drag.x, dy: View.drag.y, moved: 0 }; try { v.setPointerCapture(e.pointerId); } catch (q) { } };
@@ -66,19 +69,19 @@ const App = {
   },
   // colours of the interface follow the theme
   skin(id) { setTheme(id); document.documentElement.dataset.skin = id; Sound.skin = id; },
-  start(opt) { Sound.start(); this.enter(Engine.create(opt), false); },
+  start(opt, guide) { Sound.start(); const G = Engine.create(opt); if (guide) Coach.begin(G); this.enter(G, false); },
   async enter(G, resumed) {
     this.skin(MAPS[G.S.opt.map].theme); this.G = G; this.trip = null; this.sel = null; this.last = null; $('title').hidden = true; $('game').hidden = false; View.resize(); View.setGame(G); this.refresh(); this.save();
-    if (G.S.over) return this.finish(); for (const b of Engine.look(G)) Engine.logDeath(G, b); if (!resumed) { this.busy = true; await this.intro(); if (!store.get('ruled')) { store.set('ruled', 1); await this.rules(); } this.busy = false; } this.refresh();
+    if (G.S.over) return this.finish(); for (const b of Engine.look(G)) Engine.logDeath(G, b); if (!resumed) { this.busy = true; await this.intro(); if (!store.get('ruled')) { store.set('ruled', 1); await this.firstTime(); } this.busy = false; } this.refresh();
   },
   save() { if (this.G && !this.G.S.over) store.set('save', JSON.parse(Engine.save(this.G))); },
   async act(fn) { if (this.busy) return; this.busy = true; try { await fn(); } finally { this.busy = false; if (this.G) { this.refresh(); this.save(); } } },
 
   // ---------- sheets ----------
   open(body, o = {}) {
-    return new Promise(done => { const s = $('sheet'), m = $('modal'); s.className = o.cls || ''; m.className = o.clear ? 'clear' : ''; s.textContent = ''; s.append(...[].concat(body)); s.scrollTop = 0; m.hidden = false; this.closable = o.closable !== false; this.done = done; m.onclick = e => { if (e.target === m && this.closable) this.close(); }; s.focus({ preventScroll: true }); });
+    return new Promise(done => { const s = $('sheet'), m = $('modal'); s.className = o.cls || ''; m.className = o.clear ? 'clear' : ''; s.textContent = ''; s.append(...[].concat(body)); s.scrollTop = 0; m.hidden = false; this.closable = o.closable !== false; this.kind = o.kind || 'card'; this.done = done; m.onclick = e => { if (e.target === m && this.closable) this.close(); }; s.focus({ preventScroll: true }); });
   },
-  close(v) { const d = this.done; $('modal').hidden = true; this.done = null; if (d) d(v); },
+  close(v) { const d = this.done; $('modal').hidden = true; this.done = null; Coach.update(); if (d) d(v); },
   btn(label, fn, cls = '') { const b = el('button', 'btn ' + cls, label); b.type = 'button'; b.onclick = fn; return b; },
   acts(...b) { const d = el('div', 'acts'); d.append(...b); return d; },
   card(o) {
@@ -92,10 +95,16 @@ const App = {
     const six = el('div', 'six'); for (const id of C.suspects) { const f = el('figure'); f.style.setProperty('--c', shade(CAST[id].color, .55)); f.append(facePic(id), el('span', '', CAST[id].short)); six.append(f); }
     const tw = C.twists.map(k => el('div', 'twist', `<b>Tonight's twist: ${TWISTS[k].name}</b>${TWISTS[k].text}`));
     Sound.play('bad');
-    return this.open([w, el('h3', '', 'One of these six did it'), six, el('p', '', `Name the killer, the weapon and the room before ${THEME.tx.law} at ${Engine.clock(S.max)}. You have ${S.acc} accusation${S.acc > 1 ? 's' : ''}.`), ...tw, this.acts(this.btn('Take the case', () => this.close(), 'red')), el('p', 'note', 'Case code: ' + codeOf(S.opt))], { closable: false });
+    return this.open([w, el('h3', '', 'One of these six did it'), six, el('p', '', `Name the killer, the weapon${this.G.v2 ? ', the room and the motive' : ' and the room'} before ${THEME.tx.law} at ${Engine.clock(S.max)}. You have ${S.acc} accusation${S.acc > 1 ? 's' : ''}.`), ...tw, this.acts(this.btn('Take the case', () => this.close(), 'red')), el('p', 'note', 'Case code: ' + codeOf(S.opt))], { closable: false });
+  },
+  async firstTime() {
+    const r = await this.open([el('h2', '', 'First case?'), el('p', '', 'I can walk you through it, one step at a time. It takes about five minutes and you can stop whenever you like.'), this.acts(this.btn('Guide me', () => this.close('guide'), 'red'), this.btn('Just show me the rules', () => this.close('rules')), this.btn('I will work it out', () => this.close()))], { closable: false });
+    if (r === 'guide') Coach.begin(this.G); if (r === 'rules') await this.rules();
   },
   rules() {
-    const L = [['foot', 'Walk', 'Tap the floor. You get a set number of steps each turn.'], ['glass', 'Search', 'Tap furniture with a blue marker. Costs 1 action.'], ['talk', 'Question', 'Tap a person. Each question costs 1 action.'], ['moon', 'End turn', 'Everyone else moves while you wait. So does the killer.'], ['book', 'Case file', 'It logs every clue and compares alibis. Tap a box to rule someone out.'], ['gavel', 'Accuse', 'Name who, what and where. All three must be right.']];
+    const old = this.G && !this.G.v2;
+    const L = [['foot', 'Walk', 'Tap the floor. You get a set number of steps each turn.'], ['glass', 'Search', 'Tap furniture with a blue marker. Costs 1 action.'], ['talk', 'Question', 'Tap a person. Each question costs 1 action. Some clues only come from people.'], ['moon', 'End turn', 'Everyone else moves while you wait. So does the killer.'], ['book', 'Case file', 'It logs every clue and compares alibis. Tap a box to rule someone out.'], ['gavel', 'Accuse', old ? 'Name who, what and where. All three must be right.' : 'Name who, what, where and why. All four must be right.']];
+    if (!old) L.splice(2, 0, ['blood', 'Prove the room', 'One sign of a struggle is only a hint. Two signs in the same room prove it.'], ['foot', 'Catch the killer', 'If you hear a noise in a room, get there within 3 turns. Fresh tracks give a trait away.']);
     const d = el('div'); for (const [i, a, b] of L) { const r = el('div', 'line'); r.style.gridTemplateColumns = '56px 1fr'; r.append(pic(icon(i)), el('div', '', `<b>${a}</b><small>${b}</small>`)); d.append(r); }
     return this.open([el('h2', '', 'How to play'), el('p', '', 'Objects never lie. People might: the killer does, and at least one innocent person hides a secret.'), d, this.acts(this.btn('Got it', () => this.close(), 'red'))]);
   },
@@ -103,7 +112,7 @@ const App = {
     const q = (l, f, c) => this.btn(l, f, c), G = this.G; const again = () => this.menuDraw(q, G); this.menuDraw = (q, G) => [el('h2', '', 'Paused'), el('p', 'note', 'Your case saves by itself. Code: ' + codeOf(G.S.opt)), this.acts(q('Sound: ' + (Sound.on ? 'on' : 'off'), () => { Sound.on = !Sound.on; store.set('sound', { on: Sound.on, music: Sound.music }); $('sheet').replaceChildren(...again()); }), q('Music: ' + (Sound.music ? 'on' : 'off'), () => { Sound.music = !Sound.music; Sound.start(); Sound.playMusic(); store.set('sound', { on: Sound.on, music: Sound.music }); $('sheet').replaceChildren(...again()); }), q('Hints: ' + (this.leads ? 'on' : 'off'), () => { this.leads = !this.leads; store.set('leads', this.leads); $('sheet').replaceChildren(...again()); }), q('How to play', () => this.close('rules')), q('Leave to title', () => this.close('title')), q('Back to the case', () => this.close(), 'red'))];
     const r = await this.open(this.menuDraw(q, G), { cls: 'dark' }); if (r === 'rules') await this.rules(); if (r === 'title') { this.save(); this.toTitle(); }
   },
-  toTitle() { $('game').hidden = true; $('title').hidden = false; View.G = null; this.G = null; this.buildSetup(); $('title').scrollTop = 0; },
+  toTitle() { $('game').hidden = true; $('title').hidden = false; View.G = null; this.G = null; Coach.update(); this.buildSetup(); $('title').scrollTop = 0; },
 
   // ---------- the bottom bar ----------
   refresh() {
@@ -111,19 +120,21 @@ const App = {
     $('t-acts').innerHTML = Array.from({ length: Math.max(3, S.acts) }, (_, i) => `<i class="pip${i < S.acts ? '' : ' off'}"></i>`).join('');
     const sp = M.spots[here] || [], done = sp.filter(s => S.searched[s.id]).length; $('plate').innerHTML = Engine.roomName(G, here) + (sp.length ? `<small>${done} of ${sp.length} searched</small>` : '') + (S.blackout ? `<small>${THEME.tx.darkName}: ${S.blackout} turn${S.blackout > 1 ? 's' : ''}</small>` : '');
     $('lead').textContent = this.leads && S.opt.diff !== 'hard' ? 'Lead: ' + this.advise() : ''; $('lead').hidden = !$('lead').textContent;
-    const chips = $('chips'), add = (c, label, sub, fn, o = {}) => { const b = el('button', 'chip' + (o.cls ? ' ' + o.cls : '')); b.type = 'button'; b.append(pic(c), el('span', '', `${label}<small>${sub}</small>`)); if (o.color) b.style.setProperty('--c', o.color); b.disabled = !!o.off; b.onclick = () => this.act(fn); chips.append(b); }; chips.textContent = '';
+    const chips = $('chips'), add = (c, label, sub, fn, o = {}) => { const b = el('button', 'chip' + (o.cls ? ' ' + o.cls : '')); b.type = 'button'; b.dataset.k = o.k || ''; b.append(pic(c), el('span', '', `${label}<small>${sub}</small>`)); if (o.color) b.style.setProperty('--c', o.color); b.disabled = !!o.off; b.onclick = () => this.act(fn); chips.append(b); }; chips.textContent = '';
     const cost = n => n ? n + ' action' + (n > 1 ? 's' : '') : 'free';
+    if (S.fresh && S.fresh.room === here) add(icon('foot'), 'Check fresh tracks', 'free', () => this.tracks(), { cls: 'on' });
     if (S.phone && S.phone.room === here) add(icon(THEME.tx.callIcon), THEME.tx.callDo, 'free', () => this.phone(), { cls: 'on' });
-    S.bodies.forEach((b, i) => { const n = b.first ? 3 : 1; if (b.found && b.exam < n && (b.room === here)) add(icon('sheet'), 'Examine ' + PEOPLE[b.id].short, `${b.exam} of ${n} facts, ${cost(1)}`, () => this.examine(i), { off: S.acts < 1 }); });
-    for (const id of Engine.visible(G).filter(id => { const n = S.npcs[id]; return Engine.roomAt(G, n.x, n.y) === here || Math.abs(n.x - S.pos[0]) + Math.abs(n.y - S.pos[1]) < 7; })) { const a = S.asked[id] || {}, k = 3 - ['w', 'o', 'g'].filter(q => a[q]).length; add(portrait(id), PEOPLE[id].short, k ? (CAST[id] ? 'suspect, ' : 'witness, ') + k + ' to ask' : 'nothing new', () => this.talk(id), { cls: 'face2', color: shade(PEOPLE[id].color, .55) }); }
-    for (const s of sp) if (!S.searched[s.id]) { const c = Engine.searchCost(G, s); add(icon('glass'), s.name, 'search, ' + cost(c), () => this.search(s), { off: S.acts < c, cls: this.sel === s.id ? 'on' : '' }); }
+    S.bodies.forEach((b, i) => { const n = b.first ? 3 : 1; if (b.found && b.exam < n && (b.room === here)) add(icon('sheet'), 'Examine ' + PEOPLE[b.id].short, `${b.exam} of ${n} facts, ${cost(1)}`, () => this.examine(i), { off: S.acts < 1, k: 'body' }); });
+    for (const id of Engine.visible(G).filter(id => { const n = S.npcs[id]; return Engine.roomAt(G, n.x, n.y) === here || Math.abs(n.x - S.pos[0]) + Math.abs(n.y - S.pos[1]) < 7; })) { const a = S.asked[id] || {}, k = 3 - ['w', 'o', 'g'].filter(q => a[q]).length; add(portrait(id), PEOPLE[id].short, S.tips && S.tips[id] ? 'saw something!' : k ? (CAST[id] ? 'suspect, ' : 'witness, ') + k + ' to ask' : 'nothing new', () => this.talk(id), { k: 'person', cls: 'face2' + (S.tips && S.tips[id] ? ' on' : ''), color: shade(PEOPLE[id].color, .55) }); }
+    for (const s of sp) if (!S.searched[s.id]) { const c = Engine.searchCost(G, s); add(icon('glass'), s.name, 'search, ' + cost(c), () => this.search(s), { k: 'spot', off: S.acts < c, cls: this.sel === s.id ? 'on' : '' }); }
     if (S.pass[here]) add(icon('hatch'), 'To the ' + M.rooms[Engine.passageTo(G, here)].name, M.D.passage + ', ' + cost(perkOf(S.opt.me) === 'trap' ? 0 : 1), () => this.passage(), { off: S.acts < 1 && perkOf(S.opt.me) !== 'trap' });
     if (!chips.children.length) chips.append(el('div', 'chips-empty', here === 'corr' || here === 'out' ? 'Nothing here. Tap a room to walk there.' : 'Nothing left to do in this room.'));
     const e = $('b-end'); e.textContent = this.trip ? 'Keep walking' : 'End turn'; e.classList.toggle('pulse', S.acts === 0 && !this.busy);
-    if (this.last !== here) { this.last = here; chips.scrollLeft = 0; } View.sel = this.sel;
+    if (this.last !== here) { this.last = here; chips.scrollLeft = 0; } View.sel = this.sel; Coach.update();
   },
   advise() {
     const { S, C, M } = this.G, b = S.bodies[0]; if (b.exam < 3) return `Examine ${PEOPLE[C.victim].short}'s body in the ${M.D.hubName}. It has three facts to give.`; if (S.phone) return `${THEME.tx.callDo} in the ${Engine.roomName(this.G, S.phone.room)}. ${S.phone.until - S.turn} turns left.`;
+    if (this.G.v2) return this.advise2();
     const T = SLOT_WORDS[C.T], rooms = M.roomIds.filter(r => !S.cleared['r:' + r] && S.marks['r:' + r] !== 'no'), scene = S.ev.find(e => e.type === 'scene'), used = S.ev.find(e => e.type === 'used'), unasked = C.suspects.filter(s => !(S.asked[s] && S.asked[s].w) && !S.cleared['s:' + s]), names = (a, f) => { const n = a.map(f); return n.length < 2 ? n[0] : n.slice(0, -1).join(', ') + ' or ' + n[n.length - 1]; };
     const near = Engine.visible(this.G).find(id => unasked.includes(id)); if (near && S.acts) return `Ask ${P(near)} where they were at ${T}.`;
     if (!scene && rooms.length) return `The murder room is the ${names(rooms, r => M.rooms[r].name)}. Search there.`;
@@ -132,6 +143,21 @@ const App = {
     if (!used) return `${Object.keys(WEAPONS).filter(w => !S.cleared['w:' + w]).length} weapons still fit. Keep searching rooms for the one that was used.`;
     if (S.ev.filter(e => e.type === 'trace').length < 3) return 'You have the room and the weapon. Find more traces, then compare them with the suspects.';
     return 'Compare traces and alibis under Who in the case file. Then accuse.';
+  },
+
+  heardNoise() { const f = this.G.S.fresh; return f && this.G.S.ev.some(e => e.type === 'stir' && e.room === f.room && e.turn === f.until - 3); },
+  advise2() {
+    const G = this.G, { S, C, M } = G, T = SLOT_WORDS[C.T], see = Engine.visible(G), name = r => M.rooms[r].name, or = a => a.length < 2 ? a[0] : a.slice(0, -1).join(', ') + ' or ' + a[a.length - 1], n = S.fresh ? S.fresh.until - S.turn + 1 : 0;
+    if (S.fresh && S.fresh.room === Engine.here(G)) return 'Fresh tracks! Check them now, it is free.'; if (this.heardNoise()) return `Somebody was just in the ${name(S.fresh.room)}. Get there within ${n} turn${n > 1 ? 's' : ''} for fresh tracks.`;
+    const tip = see.find(i => S.tips[i]); if (tip && S.acts) return `${P(tip)} saw something. Ask right away.`;
+    const T0 = C.suspects.filter(s => !(S.asked[s] && S.asked[s].w) && !S.cleared['s:' + s]), near = see.find(i => T0.includes(i)); if (near && S.acts) return `Ask ${P(near)} where they were at ${T}.`;
+    const b = S.bodies.find(x => !x.first && x.found && x.exam < 1); if (b) return `Examine ${P(b.id)}'s body in the ${name(b.room)}. It will hold a new trace.`;
+    const rooms = M.roomIds.filter(r => !S.cleared['r:' + r] && S.marks['r:' + r] !== 'no'); if (!S.sceneKnown && rooms.length && rooms.some(r => M.spots[r].some(s => !S.searched[s.id]))) return `The murder room is the ${or(rooms.map(name))}. Look for two signs in the same room.`;
+    if (T0.length) { const s = T0[0], at = S.seenAt[s]; return `Find ${P(s)} and ask about ${T}.` + (at ? ` Last seen: ${Engine.roomName(G, at.room)}.` : ''); }
+    if (!S.ev.some(e => e.type === 'odd' && e.fact === 'brush')) return 'Two people noticed the killer slip away. Keep asking if anyone saw something odd.';
+    if (!S.ev.some(e => e.type === 'used')) return `${Object.keys(WEAPONS).filter(w => !S.cleared['w:' + w]).length} weapons still fit. Keep searching for the one that was used.`;
+    const left = C.suspects.filter(s => !S.cleared['s:' + s] && S.marks['s:' + s] !== 'no'), dull = left.find(s => !Object.keys(Engine.motiveClaims(G, s)).length); if (dull) return `Find out why ${P(dull)} might have done it. Ask people what they know about the others.`;
+    return 'Compare traits, alibis and motives under Who in the case file. Then accuse.';
   },
 
   // ---------- moving ----------
@@ -156,6 +182,7 @@ const App = {
     const bi = S.bodies.findIndex(b => b.found && Math.abs(b.x * 16 + 8 - t.wx) < 14 && Math.abs(b.y * 16 + 8 - t.wy) < 10); if (bi >= 0) return this.act(() => this.examine(bi));
     const here = Engine.here(G), sp = (M.spots[here] || []).find(s => t.x >= s.x && t.x < s.x + s.w && t.y >= s.y - 1 && t.y < s.y + s.h && !S.searched[s.id]);
     if (sp) { if (this.sel === sp.id) return this.act(() => this.search(sp)); this.sel = sp.id; this.refresh(); const b = document.querySelector('.chip.on'); if (b) b.scrollIntoView({ inline: 'center', block: 'nearest' }); return this.toast(sp.name, 'Tap again to search.', 1600); }
+    if (S.fresh && S.fresh.room === here && Math.abs(S.fresh.x - t.x) + Math.abs(S.fresh.y - t.y) < 2) return this.act(() => this.tracks());
     const h = S.pass[here] && M.rooms[here].hatch; if (h && h[0] === t.x && h[1] === t.y) return this.act(() => this.passage());
     if (S.phone && S.phone.room === here && M.phone && here === 'hub' && Math.abs(t.x - M.phone.x) < 2 && Math.abs(t.y - M.phone.y) < 2) return this.act(() => this.phone());
     if (M.walk(M.at(t.x, t.y))) return this.act(() => this.walk([t.x, t.y]));
@@ -175,6 +202,7 @@ const App = {
     const G = this.G, b = G.S.bodies[i]; if (b.exam >= (b.first ? 3 : 1)) return this.toast('', 'This body has told you everything.', 1800); if (this.noActs()) return; if (!await this.walk(this.near(b))) return;
     for (const e of Engine.examine(G, i)) { this.refresh(); Sound.play('clue'); await this.card({ icon: e.icon, title: e.title, text: e.text }); }
   },
+  async tracks() { const G = this.G, f = G.S.fresh; if (!f || !await this.walk((x, y) => Math.abs(x - f.x) + Math.abs(y - f.y) <= 1) || !G.S.fresh) return; const e = Engine.tracks(G); this.refresh(); Sound.play('big'); await this.card({ icon: e.icon, title: e.title, text: e.text, extra: 'Compare it with the suspects under Who in the case file.' }); },
   async phone() { const G = this.G, f = G.S.phone.room === 'hub' ? this.beside(G.M.phone) : (h => (x, y) => Math.abs(x - h[0]) + Math.abs(y - h[1]) <= 1)(G.M.rooms[G.S.phone.room].hatch); if (!await this.walk(f)) return; const e = Engine.answerPhone(G); Sound.play('big'); await this.card({ icon: THEME.tx.callIcon, title: e.title, text: e.text }); },
   async passage() {
     const G = this.G, here = Engine.here(G); if (perkOf(G.S.opt.me) !== 'trap' && this.noActs()) return; const h = G.M.rooms[here].hatch; if (Engine.npcAt(G, ...h)) return this.toast('', 'Someone is standing on it.', 1800); if (!await this.walk(h)) return;
@@ -182,26 +210,27 @@ const App = {
   },
   traitTags(id) {
     const { S, C } = this.G, ul = el('ul', 'tags'); if (!C.traits[id]) return ul;
-    for (const k in TRAITS) { const v = C.traits[id][k], tr = S.ev.filter(e => e.type === 'trace' && e.kind === k), hit = tr.some(e => e.val === v); ul.append(el('li', 'tag' + (tr.length ? hit ? ' hit' : ' miss' : ''), TRAITS[k].show(v))); }
+    for (const k in TRAITS) { const v = C.traits[id][k], tr = [...S.ev.filter(e => e.type === 'trace' && e.kind === k), ...(this.G.v2 ? S.ev.filter(e => e.type === 'odd' && e.fact === 'brush' && C.odd[e.who].kind === k).map(e => C.odd[e.who]) : [])], hit = tr.some(e => e.val === v); ul.append(el('li', 'tag' + (tr.length ? hit ? ' hit' : ' miss' : ''), TRAITS[k].show(v))); }
     return ul;
   },
   async talk(id) {
     const G = this.G, { S, C } = G, n = S.npcs[id]; if (!await this.walk((x, y) => { const q = Math.abs(x - n.x) + Math.abs(y - n.y); return q > 0 && q <= 2 && G.M.region[G.M.at(x, y)] === G.M.region[G.M.at(n.x, n.y)]; })) return;
     n.face = S.pos[0] > n.x ? 'r' : S.pos[0] < n.x ? 'l' : S.pos[1] < n.y ? 'u' : 'd'; if (n.face === 'u') n.face = 'd'; (S.met || (S.met = {}))[id] = 1; Sound.play('talk'); this.refresh();
-    const p = PEOPLE[id], hi = p.hi[hash(S.turn, id.length, 3) * p.hi.length | 0]; let shown = null;
+    const p = PEOPLE[id], hi = greetLine(G, id); let shown = null;
     const draw = () => {
       const a = S.asked[id] || {}, w = el('div', 'who'), t = el('div'); w.style.setProperty('--c', shade(p.color, .55)); w.append(facePic(id)); t.append(el('h2', '', p.name), el('p', 'note', p.job + (CAST[id] ? ', suspect' : ', witness'))); if (CAST[id]) t.append(this.traitTags(id)); w.append(t);
       const box = el('div'); if (!shown) box.append(el('div', 'say', '"' + hi + '"')); else box.append(shown());
       const c = Engine.askCost(G, id), lab = (l, k) => a[k] ? l + ' (heard)' : l, qs = el('div', 'acts'), ask = (k, l, fn) => { const b = this.btn(lab(l, k), () => { if (!a[k]) { if (S.acts < Engine.askCost(G, id)) return this.toast('', 'No actions left.', 1500); this.lastE = Engine.ask(G, id, k); Sound.play('talk'); this.refresh(); this.save(); } shown = fn; $('sheet').replaceChildren(...draw()); $('sheet').scrollTop = 0; }); b.disabled = !a[k] && S.acts < c; qs.append(b); };
       ask('w', 'Where were you tonight?', () => this.hours(id)); ask('o', 'Did you notice anything odd?', () => el('div', 'say', '"' + C.odd[id].text + '"')); ask('g', 'What do you know about the others?', () => el('div', 'say', '"' + C.gossip[id].text + '"'));
+      if (S.tips && S.tips[id]) { const b = this.btn('Who did you just see?', () => { const e = Engine.ask(G, id, 's'); Sound.play('clue'); this.refresh(); this.save(); shown = () => el('div', 'say', '"' + e.text + '"'); $('sheet').replaceChildren(...draw()); }, 'red'); b.disabled = S.acts < c; qs.prepend(b); }
       if (Engine.canConfront(G, id)) { const b = this.btn('Confront them about the lie', () => { const e = Engine.confront(G, id); Sound.play('clue'); this.refresh(); this.save(); shown = () => el('div', 'say', e.text); $('sheet').replaceChildren(...draw()); }, 'red'); b.disabled = S.acts < 1; qs.append(b); }
       return [w, box, el('p', 'note', S.acts ? `${S.acts} action${S.acts > 1 ? 's' : ''} left. Each new question costs ${c ? 1 : 'nothing this time'}.` : 'No actions left this turn. You can reread old answers.'), qs, this.acts(this.btn('Leave', () => this.close()))];
     };
-    await this.open(draw());
+    await this.open(draw(), { kind: 'talk' });
   },
   hours(id) {
-    const G = this.G, { S, C, M } = G, know = S.ev.some(e => e.type === 'time'), d = el('div'), t = el('table', 'hours');
-    for (let i = 0; i < 3; i++) { const who = C.saw[id][i], a = checkAlibi(C, S.asked, id, i); let v = ''; if (CAST[id]) v = a.state === 'ok' ? `<br><span class="tag ok">${P(a.by)} confirms</span>` : a.state === 'clash' ? `<br><span class="tag bad">${P(a.by)} disagrees</span>` : ''; const r = el('tr', know && i === C.T ? 'hot' : '', `<td>${SLOTS[i]}</td><td>${M.rooms[C.claim[id][i]].name}, ${who.length ? 'with ' + listNames(who) : 'alone'}${v}</td>`); t.append(r); }
+    const G = this.G, { S, C, M } = G, know = S.ev.some(e => e.type === 'time'), d = el('div'), t = el('table', 'hours'), W = VOICES[VOICE[id]].where; d.append(el('div', 'say', '"' + W[Math.floor(hashText(S.opt.seed, id, 50) * W.length)] + '"'));
+    for (let i = 0; i < 3; i++) { const who = C.saw[id][i], a = checkAlibi(C, S.asked, id, i); let v = ''; if (CAST[id]) v = a.state === 'ok' ? `<br><span class="tag ok">\u2713 ${P(a.by)} confirms</span>` : a.state === 'clash' ? `<br><span class="tag bad">\u2717 ${P(a.by)} disagrees</span>` : ''; const r = el('tr', know && i === C.T ? 'hot' : '', `<td>${SLOTS[i]}</td><td>${M.rooms[C.claim[id][i]].name}, ${who.length ? 'with ' + listNames(who) : 'alone'}${v}</td>`); t.append(r); }
     d.append(t); if (know) d.append(el('p', 'note', `The highlighted hour is the time of death.`)); return d;
   },
 
@@ -210,7 +239,7 @@ const App = {
     const G = this.G, S = G.S, trip = this.trip; this.sel = null; const o = Engine.endTurn(G); Sound.play('turn'); this.refresh(); if (S.over) return this.finish();
     await View.crowd(o.moves); let stop = false;
     for (const e of o.events) {
-      if (['light', 'door', 'phone'].includes(e.kind)) { if (e.kind === 'phone' && S.phone) Sound.play('phone'); this.toast(e.title + '.', e.text, 5200); continue; }
+      if (['light', 'door', 'phone', 'stir'].includes(e.kind)) { if (e.kind === 'phone' && S.phone) Sound.play('phone'); if (e.kind === 'stir') Sound.play('stir'); this.toast(e.title + '.', e.text, 5200); continue; }
       stop = stop || ['hit', 'scream'].includes(e.kind); Sound.play({ scream: 'bad', hit: 'bad', dark: 'dark', gong: 'gong', note: 'clue' }[e.kind]); if (e.kind === 'hit') { View.flash = .6; View.flashC = '#d8404a'; }
       const b = e.body != null && S.bodies[e.body]; await this.card({ icon: { hit: 'hand', dark: 'lantern', gong: 'watch', note: 'doc' }[e.kind], pic: b ? facePic(b.id, 'dead') : null, color: b ? '#4a4654' : null, title: e.title, text: e.text, extra: e.kind === 'gong' ? 'A good moment to question people.' : b ? S.ev[S.ev.length - 1].text : '' });
     }
@@ -224,40 +253,43 @@ const App = {
     const mark = key => { const v = S.marks[key], b = el('button', 'mark ' + (v || ''), v === 'no' ? '<i>&times;</i>ruled out' : v === 'yes' ? '<i>!</i>accused' : '<i>?</i>open'); if (v === 'yes') b.innerHTML = '<i>!</i>sure'; b.type = 'button'; b.setAttribute('aria-label', 'Mark: ' + (v === 'no' ? 'ruled out' : v === 'yes' ? 'sure' : 'open')); b.onclick = () => { S.marks[key] = v === 'no' ? 'yes' : v === 'yes' ? '' : 'no'; this.save(); const y = $('sheet').scrollTop; $('sheet').replaceChildren(...draw()); $('sheet').scrollTop = y; }; return b; };
     const line = (c, title, subs, key, color) => { const d = el('div', 'line' + (S.marks[key] === 'no' ? ' no' : '')); if (color) d.style.setProperty('--c', color); const t = el('div'); t.append(el('b', '', title)); for (const s of subs) if (s) t.append(typeof s === 'string' ? el('small', '', s) : s); d.append(pic(c), t, mark(key)); return d; };
     const know = S.ev.find(e => e.type === 'time');
+    const motives = id => { const c = Engine.motiveClaims(G, id), k = Object.keys(c); return k.length ? k.map(m => `Motive: ${MOTIVES[m].label}` + (c[m].proof ? ' (proof)' : c[m].by.length ? `, says ${listNames(c[m].by)}` : ', overheard')).join('<br>') : 'Motive: unknown. Ask people about the others.'; };
+    const seenNear = id => { const l = S.ev.filter(e => e.type === 'sight' && e.pair.includes(id)); return l.length ? 'Seen near trouble: ' + l.map(e => `${M.rooms[e.room].name}, ${Engine.clock(e.at)}`).join('; ') + '.' : ''; };
     const draw = () => {
-      const bar = el('div', 'tabs'); bar.setAttribute('role', 'tablist'); for (const [k, l] of [['who', 'Who'], ['what', 'What'], ['where', 'Where'], ['clues', 'Clues'], ['alibi', 'Alibis']]) { const b = el('button', '', l); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', tab === k); b.onclick = () => { tab = this.tab = k; $('sheet').replaceChildren(...draw()); $('sheet').scrollTop = 0; }; bar.append(b); } const X = el('button', 'x', '&times;'); X.setAttribute('aria-label', 'Close case file'); X.onclick = () => this.close(); bar.append(X);
+      const bar = el('div', 'tabs'); bar.setAttribute('role', 'tablist'); for (const [k, l] of [['who', 'Who'], ['what', 'What'], ['where', 'Where'], ['clues', 'Clues'], ['alibi', 'Alibis']]) { const b = el('button', '', l); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', tab === k); b.onclick = () => { tab = this.tab = k; Coach.saw(k); $('sheet').replaceChildren(...draw()); $('sheet').scrollTop = 0; }; bar.append(b); } const X = el('button', 'x', '&times;'); X.setAttribute('aria-label', 'Close case file'); X.onclick = () => this.close(); bar.append(X);
       const out = [bar];
-      if (tab === 'who') { out.push(el('p', 'note', 'Red traits match a trace you found. Struck-out traits do not.')); for (const id of C.suspects) { const met = S.met && S.met[id], a = know && checkAlibi(C, S.asked, id, C.T), why = S.cleared['s:' + id], docs = S.ev.filter(e => e.type === 'motive' && e.who === id), talk = S.ev.filter(e => ['gossip', 'over'].includes(e.type) && e.about === id && !/barely knew/.test(e.text)); let al = 'Alibi: '; al += !know ? 'time of death unknown' : !a ? 'not asked yet' : `${M.rooms[a.room].name} at ${SLOTS[C.T]}. ` + (a.state === 'ok' ? `${P(a.by)} confirms it.` : a.state === 'clash' ? `${P(a.by)} says that is not true.` : 'Nobody confirms it.'); out.push(line(portrait(id), CAST[id].name, [met ? this.traitTags(id) : 'Not met yet. Talk to them to see their traits.', al, docs.length ? 'Motive: ' + docs.map(e => e.title.split(':')[0]).join(', ') + ' (proof)' : talk.length ? 'Motive: only rumours so far' : '', why ? { secret: 'Cleared: their secret explains the lie.', confessed: 'Cleared: they confessed their secret.', phone: THEME.tx.clearedBy, eyes: 'Cleared: in your sight during a murder.' }[why] : ''], 's:' + id, shade(CAST[id].color, .55))); } }
+      if (tab === 'who') { out.push(el('p', 'note', G.v2 ? 'Red traits match a trace or a witness. Struck-out traits do not.' : 'Red traits match a trace you found. Struck-out traits do not.')); for (const id of C.suspects) { const met = S.met && S.met[id], a = know && checkAlibi(C, S.asked, id, C.T), why = S.cleared['s:' + id], docs = S.ev.filter(e => e.type === 'motive' && e.who === id), talk = S.ev.filter(e => ['gossip', 'over'].includes(e.type) && e.about === id && !/barely knew/.test(e.text)); let al = 'Alibi: '; al += !know ? 'time of death unknown' : !a ? 'not asked yet' : `${M.rooms[a.room].name} at ${SLOTS[C.T]}. ` + (a.state === 'ok' ? `${P(a.by)} confirms it.` : a.state === 'clash' ? `${P(a.by)} says that is not true.` : 'Nobody confirms it.'); out.push(line(portrait(id), CAST[id].name, [met ? this.traitTags(id) : 'Not met yet. Talk to them to see their traits.', al, G.v2 ? motives(id) : docs.length ? 'Motive: ' + docs.map(e => e.title.split(':')[0]).join(', ') + ' (proof)' : talk.length ? 'Motive: only rumours so far' : '', G.v2 ? seenNear(id) : '', why ? { secret: 'Cleared: their secret explains the lie.', confessed: 'Cleared: they confessed their secret.', phone: THEME.tx.clearedBy, eyes: 'Cleared: in your sight during a murder.' }[why] : ''], 's:' + id, shade(CAST[id].color, .55))); } }
       if (tab === 'what') for (const g in GROUPS) { out.push(el('h3', '', GROUPS[g].label)); for (const w in WEAPONS) if (WEAPONS[w].group === g) { const e = S.ev.find(e => e.w === w && ['used', 'weapon', 'phone'].includes(e.type)), why = S.cleared['w:' + w], hear = Object.keys(S.asked).filter(p => S.asked[p].o && C.odd[p].w === w).map(p => `${P(p)}: "${C.odd[p].text}"`); out.push(line(icon(w), WEAPONS[w].name, [e && e.type === 'used' ? `The murder weapon. Found in the ${M.rooms[e.room].name}.` : why ? { clean: 'Found unused.', wound: 'Does not fit the wound.', phone: THEME.tx.labBy }[why] : 'Not found yet.', ...hear], 'w:' + w)); } }
-      if (tab === 'where') for (const r of M.roomIds) { const sc = S.ev.find(e => e.type === 'scene' && e.room === r), n = M.spots[r].length, done = M.spots[r].filter(s => S.searched[s.id]).length, was = know ? Object.keys(S.asked).filter(p => S.asked[p].w && C.claim[p][C.T] === r) : [], hear = Object.keys(S.asked).filter(p => S.asked[p].o && C.odd[p].room === r && ['calm'].includes(C.odd[p].k)).map(p => `${P(p)}: "${C.odd[p].text}"`); const c = cv(16, 16), F = FLOOR[M.rooms[r].floor]; FLOORS[F[0]](brush(c.getContext('2d')), 3, 4, F[1], F[2], F[3]); out.push(line(c, M.rooms[r].name, [sc ? 'The murder happened here.' : S.cleared['r:' + r] ? 'The dust on the body does not come from here.' : '', `${cap(M.D.residue[M.rooms[r].res])}, ${M.D.zones[M.rooms[r].zone]}. ${done} of ${n} searched.`, was.length ? `At ${SLOTS[C.T]}: ${listNames(was)} (by their own word).` : '', ...hear], 'r:' + r)); }
+      if (tab === 'where') for (const r of M.roomIds) { const sc = S.sceneKnown === r || S.ev.find(e => e.type === 'scene' && e.room === r), sg = S.signs && S.signs[r], nz = G.v2 && Object.keys(S.asked).find(p => S.asked[p].o && C.odd[p].k === 'noise' && C.odd[p].zone === M.rooms[r].zone), n = M.spots[r].length, done = M.spots[r].filter(s => S.searched[s.id]).length, was = know ? Object.keys(S.asked).filter(p => S.asked[p].w && C.claim[p][C.T] === r) : [], hear = Object.keys(S.asked).filter(p => S.asked[p].o && C.odd[p].room === r && ['calm', 'alive', 'mess'].includes(C.odd[p].k)).map(p => `${P(p)}: "${C.odd[p].text}"`); const c = cv(16, 16), F = FLOOR[M.rooms[r].floor]; FLOORS[F[0]](brush(c.getContext('2d')), 3, 4, F[1], F[2], F[3]); out.push(line(c, M.rooms[r].name, [sc ? 'The murder happened here.' : sg ? `One sign found: ${sg.scuff ? 'a scuffle' : 'a torn button'}. You need two.` : S.cleared['r:' + r] ? 'The dust on the body does not come from here.' : '', `${cap(M.D.residue[M.rooms[r].res])}, ${M.D.zones[M.rooms[r].zone]}. ${done} of ${n} searched.`, was.length ? `At ${SLOTS[C.T]}: ${listNames(was)} (by their own word).` : '', nz ? `${P(nz)} heard the noise come from this part.` : '', ...hear], 'r:' + r)); }
       if (tab === 'clues') { if (!S.ev.length) out.push(el('p', '', 'No clues yet. Start with the body.')); const hard = S.ev.filter(e => e.solid).reverse(), soft = S.ev.filter(e => !e.solid).reverse(); const row = e => { const d = el('div', 'line'); d.style.gridTemplateColumns = '56px 1fr'; d.append(pic(icon(e.icon === 'phone' ? THEME.tx.callIcon : e.icon)), el('div', '', `<b>${e.title}</b><small>${e.text}</small><small>${Engine.clock(e.turn)}, ${Engine.roomName(G, e.room)}</small>`)); return d; }; if (hard.length) out.push(el('h3', '', 'Proof'), ...hard.map(row)); if (soft.length) out.push(el('h3', '', 'Things people said'), ...soft.map(row)); }
-      if (tab === 'alibi') { const ids = [...C.suspects, ...C.witnesses].filter(p => S.asked[p] && S.asked[p].w); if (!ids.length) out.push(el('p', '', 'Ask people where they were tonight. Their answers are compared here.')); else { const w = el('div', 'alib'), t = el('table'); t.innerHTML = '<tr><th>Name</th>' + SLOTS.map((s, i) => `<th class="${know && i === C.T ? 'hot' : ''}">${s}</th>`).join('') + '</tr>' + ids.map(p => `<tr><th>${P(p)}</th>` + [0, 1, 2].map(i => { const a = checkAlibi(C, S.asked, p, i), s = C.saw[p][i]; return `<td class="${CAST[p] ? a.state : ''} ${know && i === C.T ? 'hot' : ''}">${M.rooms[a.room].name}<br>${s.length ? 'with ' + s.map(P).join(', ') : 'alone'}</td>`; }).join('') + '</tr>').join(''); w.append(t); out.push(el('p', 'note', 'Suspects only: green is confirmed by someone else, red clashes with another statement.' + (know ? ' The red frame is the hour of the murder.' : '')), w); } }
+      if (tab === 'alibi') { const ids = [...C.suspects, ...C.witnesses].filter(p => S.asked[p] && S.asked[p].w); if (!ids.length) out.push(el('p', '', 'Ask people where they were tonight. Their answers are compared here.')); else { const w = el('div', 'alib'), t = el('table'); t.innerHTML = '<tr><th>Name</th>' + SLOTS.map((s, i) => `<th class="${know && i === C.T ? 'hot' : ''}">${s}</th>`).join('') + '</tr>' + ids.map(p => `<tr><th>${P(p)}</th>` + [0, 1, 2].map(i => { const a = checkAlibi(C, S.asked, p, i), s = C.saw[p][i]; return `<td class="${CAST[p] ? a.state : ''} ${know && i === C.T ? 'hot' : ''}">${CAST[p] ? `<span class="sym">${{ ok: '\u2713 confirmed', clash: '\u2717 clash', open: '? unproven' }[a.state]}</span>` : ''}${M.rooms[a.room].name}<br>${s.length ? 'with ' + s.map(P).join(', ') : 'alone'}</td>`; }).join('') + '</tr>').join(''); w.append(t); out.push(el('p', 'note', 'Suspects only: \u2713 means someone else confirms it, \u2717 means it clashes with another statement, ? means nobody can say.' + (know ? ' The red frame is the hour of the murder.' : '')), w); } }
       return out;
     };
-    return this.open(draw(), { cls: 'tall' });
+    const shown = this.open(draw(), { cls: 'tall', kind: 'file' }); Coach.saw(tab); return shown;
   },
   async mapSheet() {
     const G = this.G, { S, C, M } = G, box = el('div', 'mapbox'), c = pic(View.base), x = c.getContext('2d'); box.style.maxWidth = M.H > M.W * 1.3 ? '330px' : '560px'; x.fillStyle = 'rgba(31,16,41,.45)'; x.fillRect(0, 0, c.width, c.height); box.append(c);
     const pc = (v, t) => v / t * 100 + '%'; let go = null;
-    for (const k of ['hub', ...M.roomIds]) { const r = M.rooms[k].r, m = S.marks['r:' + k], b = el('button', 'spot ' + (m || ''), `<span>${M.rooms[k].name}${S.locked[k] > S.turn ? '<br>(locked)' : ''}${S.phone && S.phone.room === k ? '<br>' + THEME.tx.callMap : ''}</span>`); b.type = 'button'; Object.assign(b.style, { left: pc(r[0], M.W), top: pc(r[1], M.H), width: pc(r[2], M.W), height: pc(r[3], M.H) }); b.onclick = () => { go = k; this.close(); }; box.append(b); }
+    for (const k of ['hub', ...M.roomIds]) { const r = M.rooms[k].r, m = S.marks['r:' + k], b = el('button', 'spot ' + (m || ''), `<span>${M.rooms[k].name}${S.locked[k] > S.turn ? '<br>(locked)' : ''}${S.phone && S.phone.room === k ? '<br>' + THEME.tx.callMap : ''}${this.heardNoise() && S.fresh.room === k ? '<br>noise!' : ''}</span>`); b.type = 'button'; Object.assign(b.style, { left: pc(r[0], M.W), top: pc(r[1], M.H), width: pc(r[2], M.W), height: pc(r[3], M.H) }); b.onclick = () => { go = k; this.close(); }; box.append(b); }
     const dot = (id, x, y, cls) => { const d = el('div', 'dot ' + cls); d.style.setProperty('--c', shade(PEOPLE[id].color, .6)); d.style.left = pc(x, M.W); d.style.top = pc(y, M.H); d.append(facePic(id)); d.title = PEOPLE[id].name; box.append(d); };
     const by = {}; for (const id in S.npcs) { if (!S.npcs[id].alive) continue; const live = perkOf(S.opt.me) === 'pitch' || Engine.canSee(G, S.npcs[id].x, S.npcs[id].y), at = live ? { room: Engine.roomAt(G, S.npcs[id].x, S.npcs[id].y), turn: S.turn } : S.seenAt[id]; if (!at || !M.rooms[at.room]) continue; const n = by[at.room] = (by[at.room] || 0) + 1, r = M.rooms[at.room].r; dot(id, r[0] + .9 + ((n - 1) % 5) * 2, r[1] + r[3] - .5 - Math.floor((n - 1) / 5) * 2, live ? '' : 'old'); }
     dot(S.opt.me, S.pos[0] + .5, S.pos[1] + .5, 'me');
-    await this.open([this.btn('Close', () => this.close(), 'small close'), el('h2', '', M.D.name), el('p', 'note', 'Tap a room to walk there. Faded faces show where you last saw someone.' + (perkOf(S.opt.me) === 'pitch' ? ' You can hear where everyone is.' : '')), box], { cls: 'dark' });
+    await this.open([this.btn('Close', () => this.close(), 'small close'), el('h2', '', M.D.name), el('p', 'note', 'Tap a room to walk there. Faded faces show where you last saw someone.' + (perkOf(S.opt.me) === 'pitch' ? ' You can hear where everyone is.' : '')), box], { cls: 'dark', kind: 'map' });
     if (go && go !== Engine.here(G)) { View.drag = { x: 0, y: 0 }; if (S.locked[go] > S.turn && !S.tools.key) return this.toast('', `The ${M.rooms[go].name} is locked.`, 2200); await this.walk((x, y) => M.region[M.at(x, y)] === go && M.t[M.at(x, y)] === T_FLOOR); }
   },
 
   // ---------- accusing ----------
   async accuse() {
-    const G = this.G, { S, C, M } = G, pick = this.guess = this.guess || {}; const sure = p => Object.keys(S.marks).find(k => k.startsWith(p) && S.marks[k] === 'yes'); pick.s = pick.s || (sure('s:') || '').slice(2); pick.w = pick.w || (sure('w:') || '').slice(2); pick.r = pick.r || (sure('r:') || '').slice(2); if (!C.suspects.includes(pick.s)) pick.s = ''; if (!M.rooms[pick.r]) pick.r = '';
+    const G = this.G, { S, C, M } = G, pick = this.guess = this.guess || {}; const sure = p => Object.keys(S.marks).find(k => k.startsWith(p) && S.marks[k] === 'yes'); pick.s = pick.s || (sure('s:') || '').slice(2); pick.w = pick.w || (sure('w:') || '').slice(2); pick.r = pick.r || (sure('r:') || '').slice(2); if (!C.suspects.includes(pick.s)) pick.s = ''; if (!M.rooms[pick.r]) pick.r = ''; if (!MOTIVES[pick.m]) pick.m = '';
     const draw = () => {
       const o = (k, id, label, c, cls, color) => { const b = el('button', 'opt ' + cls + (S.marks[k + ':' + id] === 'no' ? ' no' : '')); b.type = 'button'; if (c) b.append(pic(c)); b.append(label); if (color) b.style.setProperty('--c', color); b.setAttribute('aria-pressed', pick[k] === id); b.onclick = () => { pick[k] = id; const y = $('sheet').scrollTop; $('sheet').replaceChildren(...draw()); $('sheet').scrollTop = y; }; return b; };
       const a = el('div', 'grid6'), b = el('div', 'grid3'), c = el('div', 'grid3'); for (const s of C.suspects) a.append(o('s', s, CAST[s].short, portrait(s), 'f', shade(CAST[s].color, .55))); for (const w in WEAPONS) b.append(o('w', w, WEAPONS[w].name, icon(w), '')); for (const r of M.roomIds) c.append(o('r', r, M.rooms[r].name, null, ''));
-      const ready = pick.s && pick.w && pick.r, go = this.btn(ready ? `Accuse ${CAST[pick.s].short}: ${WEAPONS[pick.w].name}, ${M.rooms[pick.r].name}` : 'Pick one of each', () => this.close('go'), 'red'); go.disabled = !ready;
-      return [this.btn('Close', () => this.close(), 'small close'), el('h2', '', 'Name the killer'), el('p', '', `All three must be right. You have ${S.acc} accusation${S.acc > 1 ? 's' : ''} left.`), el('h3', '', 'Who'), a, el('h3', '', 'With what'), b, el('h3', '', 'Where'), c, this.acts(go)];
+      const y = el('div', 'grid3'), v2 = G.v2; if (v2) for (const m in MOTIVES) y.append(o('m', m, MOTIVES[m].label, null, '')); const cl = v2 && pick.s ? Engine.motiveClaims(G, pick.s) : {}, kn = Object.keys(cl);
+      const ready = pick.s && pick.w && pick.r && (!v2 || pick.m), go = this.btn(ready ? `Accuse ${CAST[pick.s].short}: ${WEAPONS[pick.w].name}, ${M.rooms[pick.r].name}${v2 ? ', ' + MOTIVES[pick.m].label.toLowerCase() : ''}` : 'Pick one of each', () => this.close('go'), 'red'); go.disabled = !ready;
+      return [this.btn('Close', () => this.close(), 'small close'), el('h2', '', 'Name the killer'), el('p', '', `All ${v2 ? 'four' : 'three'} must be right. You have ${S.acc} accusation${S.acc > 1 ? 's' : ''} left.`), el('h3', '', 'Who'), a, el('h3', '', 'With what'), b, el('h3', '', 'Where'), c, ...(v2 ? [el('h3', '', 'Why'), ...(pick.s ? [el('p', 'note', kn.length ? `Heard about ${CAST[pick.s].short}: ` + kn.map(m => MOTIVES[m].label.toLowerCase() + (cl[m].proof ? ' (proof)' : cl[m].by.length ? ` (${listNames(cl[m].by)})` : ' (overheard)')).join(', ') + '.' : `You have heard nothing about why ${CAST[pick.s].short} would do it.`)] : []), y] : []), this.acts(go)];
     };
-    if (await this.open(draw()) !== 'go') return; const r = Engine.accuse(G, pick.s, pick.w, pick.r); this.refresh(); if (r.right) { Sound.play('win'); return this.finish(); }
-    Sound.play('lose'); await this.card({ pic: facePic(pick.s), color: shade(CAST[pick.s].color, .55), title: 'The room falls silent', text: `Something does not add up. ${r.hits} of your 3 answers ${r.hits === 1 ? 'was' : 'were'} right.`, extra: S.over ? 'That was your last accusation.' : `${S.acc} accusation${S.acc > 1 ? 's' : ''} left. Think it over.` }); if (S.over) return this.finish();
+    if (await this.open(draw(), { kind: 'accuse' }) !== 'go') return; const r = Engine.accuse(G, pick.s, pick.w, pick.r, pick.m); this.refresh(); if (r.right) { Sound.play('win'); return this.finish(); }
+    Sound.play('lose'); await this.card({ pic: facePic(pick.s), color: shade(CAST[pick.s].color, .55), title: 'The room falls silent', text: `Something does not add up. ${r.hits} of your ${G.v2 ? 4 : 3} answers ${r.hits === 1 ? 'was' : 'were'} right.`, extra: S.over ? 'That was your last accusation.' : `${S.acc} accusation${S.acc > 1 ? 's' : ''} left. Think it over.` }); if (S.over) return this.finish();
   },
 
   // ---------- the reveal ----------
@@ -275,10 +307,10 @@ const App = {
       { room: C.claim[C.killer][C.T], who: C.accomplice ? [C.accomplice] : [...C.suspects, ...C.witnesses].filter(p => p !== C.killer && C.loc[p][C.T] === C.claim[C.killer][C.T]).slice(0, 2), text: `The lie: ${K} claimed to be in ${R(C.claim[C.killer][C.T])}. ` + (C.accomplice ? `${P(C.accomplice)} was paid to agree.` : '') + Object.keys(C.liars).map(l => ` ${P(l)} lied too, but only to hide ${C.liars[l].secret.did}.`).join('') }
     ];
     for (let i = 0; i < steps.length; i++) { const s = steps[i], a = s.who.map((id, k) => { const q = spot(s.room, k); return { id, x: q[0], y: q[1], dir: s.who.length > 1 ? (k ? 'l' : 'r') : 'd' }; }); const m = spot(s.room); View.scene = { room: s.room, actors: a, at: { x: m[0], y: m[1] + 3 } }; View.drag = { x: 0, y: 0 }; if (i === 1) { Sound.play('bad'); View.flash = .5; View.flashC = '#d8404a'; } else Sound.play('talk'); await this.open([el('h2', '', S.over.win ? 'How it was done' : 'What you missed'), el('p', '', s.text), this.acts(this.btn(i < steps.length - 1 ? 'Next' : 'Close the case', () => this.close(), 'red'))], { clear: true, closable: false }); }
-    const w = el('div', 'who'), t = el('div'); w.style.setProperty('--c', shade(CAST[C.killer].color, .55)); w.append(facePic(C.killer)); t.append(el('h2', '', S.over.win ? 'Case closed' : 'Case unsolved'), el('p', '', `${CAST[C.killer].name}, with the ${WEAPONS[C.weapon].name}, in ${R(C.scene)}.`)); w.append(t); const body = [w];
+    const w = el('div', 'who'), t = el('div'); w.style.setProperty('--c', shade(CAST[C.killer].color, .55)); w.append(facePic(C.killer)); t.append(el('h2', '', S.over.win ? 'Case closed' : 'Case unsolved'), el('p', '', `${CAST[C.killer].name}, with the ${WEAPONS[C.weapon].name}, in ${R(C.scene)}.` + (G.v2 ? ` Motive: ${MOTIVES[C.motives[C.killer]].label.toLowerCase()}.` : ''))); w.append(t); const body = [w];
     if (S.over.win) { const q = S.over.score, tb = el('table', 'score'); tb.innerHTML = q.parts.map(p => `<tr><td>${p[0]}</td><td>${p[1]}</td></tr>`).join('') + `<tr><td>${G.L.name} difficulty</td><td>&times;${q.mult}</td></tr><tr><td>Total</td><td>${q.total}</td></tr>`; const rk = el('div', 'who'); rk.style.gridTemplateColumns = '84px 1fr'; rk.append(el('div', 'rank', q.rank), tb); body.push(rk); }
     const o = S.opt; body.push(this.acts(this.btn('New case, same setup', () => this.close('again'), 'red'), this.btn('Retry this exact case', () => this.close('same')), this.btn('Back to title', () => this.close('title'))), el('p', 'note', 'Case code: ' + codeOf(o)));
-    const r = await this.open(body, { cls: 'dark', closable: false }); View.scene = null; this.guess = null; this.busy = false; if (r === 'again') this.start({ ...o, seed: this.newSeed() }); else if (r === 'same') this.start({ ...o }); else this.toTitle();
+    const r = await this.open(body, { cls: 'dark', closable: false }); View.scene = null; this.guess = null; this.busy = false; if (r === 'again') this.start({ ...o, seed: this.newSeed(), v: RULES }); else if (r === 'same') this.start({ ...o }); else this.toTitle();
   }
 };
 App.boot();

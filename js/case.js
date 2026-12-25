@@ -1,4 +1,6 @@
 // The mystery generator. It simulates the evening first, then derives every clue and statement from what really happened.
+// Cases with opt.v === 2 use the current rules (motive matters, some clues only come from people, two signs prove the room).
+// Older case codes and saves have no opt.v and keep the original rules, so they still give the same mystery.
 function makeRng(seed) {
   let a = seed >>> 0;
   const r = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -19,7 +21,7 @@ function makeCase(opt, M) {
 }
 
 function tryCase(opt, M, rng) {
-  const L = LEVELS[opt.diff], rooms = M.roomIds, rn = r => M.rooms[r].name;
+  const v2 = opt.v === 2, L = LEVELS[opt.diff], rooms = M.roomIds, rn = r => M.rooms[r].name;
   const suspects = rng.shuffle(Object.keys(CAST).filter(k => k !== opt.me));
   const ex = rng.shuffle(Object.keys(EXTRAS)), victim = ex[0], witnesses = ex.slice(1, 7);
   const twists = opt.twists || rng.shuffle(Object.keys(TWISTS)).slice(0, L.twists), tw = k => twists.includes(k);
@@ -67,11 +69,14 @@ function tryCase(opt, M, rng) {
   const match = ks => suspects.filter(s => ks.every(k => traits[s][k] === traits[killer][k]));
   if (match(traceKinds).length !== 1) return null;
   const shaky = suspects.filter(s => s === killer || liars[s] || s === loner);
-  for (let i = 0; i < 3; i++) { const two = match(traceKinds.filter((_, j) => j !== i)); if (two.filter(s => shaky.includes(s)).length !== 1 && !tw('bought')) return null; if (two.length > 2) return null; }
+  // current rules: the two traces left lying around never settle it alone, somebody has to tell you the third
+  if (v2) { const two = match(traceKinds.slice(0, 2)); if (two.length > 3 || (!tw('bought') && two.filter(s => shaky.includes(s)).length < 2)) return null; }
+  else for (let i = 0; i < 3; i++) { const two = match(traceKinds.filter((_, j) => j !== i)); if (two.filter(s => shaky.includes(s)).length !== 1 && !tw('bought')) return null; if (two.length > 2) return null; }
 
   // --- motives ---
   const mk = rng.shuffle(Object.keys(MOTIVES)), motives = { [killer]: mk[0] };
-  rng.shuffle(honest0).slice(0, 2).forEach((p, i) => { motives[p] = mk[i + 1]; });
+  if (v2) honest0.forEach((p, i) => { motives[p] = mk[i + 1]; });   // everybody has a reason, only one is the reason
+  else rng.shuffle(honest0).slice(0, 2).forEach((p, i) => { motives[p] = mk[i + 1]; });
 
   // --- hide things in the furniture ---
   const spots = {}, open = {};
@@ -83,18 +88,24 @@ function tryCase(opt, M, rng) {
     if (!list.length) return false; const s = open[list[0]].pop(); spots[s] = item; return list[0];
   };
   const others = rng.shuffle(rooms.filter(r => r !== scene)), hide = others[0], home = {};
-  put({ k: 'scene' }, scene);
+  let decoys = null;
+  if (v2) { // the real room holds both signs, two other rooms hold one each
+    const mates = rng.shuffle(rooms.filter(r => r !== scene && M.rooms[r].res === M.rooms[scene].res)), scuff = mates[0], token = mates[1] || rng.pick(rooms.filter(r => r !== scene && r !== scuff));
+    decoys = { scuff, token }; vloc[T ? T - 1 : 0] = T ? token : scene;
+    if (!put({ k: 'scuff' }, scene) || !put({ k: 'token' }, scene) || !put({ k: 'scuff' }, scuff) || !put({ k: 'token' }, token)) return null;
+  } else put({ k: 'scene' }, scene);
   put({ k: 'used', w: weapon }, hide);
   const tr = traceKinds.map(k => ({ k: 'trace', kind: k, val: traits[killer][k] }));
-  put(tr[0], scene); put(tr[1], hide); put(tr[2], others[1]);
+  if (v2) { if (!put(tr[0], scene) && !put(tr[0])) return null; if (!put(tr[1], others[1]) && !put(tr[1])) return null; }
+  else { put(tr[0], scene); put(tr[1], hide); put(tr[2], others[1]); }
   for (const l in liars) if (!put({ k: 'secret', who: l }, liars[l].room)) return null;
   const homes = rng.shuffle(rooms);
   Object.keys(WEAPONS).forEach((w, i) => { home[w] = homes[i]; });
   for (const w in WEAPONS) if (w !== weapon) { if (!put({ k: 'weapon', w }, home[w])) home[w] = put({ k: 'weapon', w }); if (!home[w]) return null; }
-  for (const p in motives) if (!put({ k: 'motive', who: p, m: motives[p] })) return null;
+  for (const p of v2 ? rng.shuffle(suspects).slice(0, 2) : Object.keys(motives)) if (!put({ k: 'motive', who: p, m: motives[p] })) return null;
   let patsy = null;
   if (tw('frame')) {
-    const kind = rng.pick(traceKinds), opts = honest0.filter(s => traits[s][kind] !== traits[killer][kind]);
+    const kind = rng.pick(v2 ? traceKinds.slice(0, 2) : traceKinds), opts = honest0.filter(s => traits[s][kind] !== traits[killer][kind]);
     if (!opts.length) return null; patsy = rng.pick(opts);
     if (!put({ k: 'trace', kind, val: traits[patsy][kind], planted: 1 })) return null;
   }
@@ -105,6 +116,30 @@ function tryCase(opt, M, rng) {
   // --- hidden passages change every case ---
   const pr = rng.shuffle(rooms), passages = [[pr[0], pr[1]], [pr[2], pr[3]]], passSpot = {};
   for (const p of passages) for (const r of p) passSpot[r] = rng.pick(M.spots[r]).id;
+
+  if (v2) return { v: 2, suspects, witnesses, victim, killer, weapon, scene, T, hide, home, loc, claim, saw, vloc, liars, loner, accomplice, patsy, traits, traceKinds, told: traceKinds[2], spare, motives, decoys, spots, passages, passSpot, ...talk2(), twists, sealed };
+
+  // Statements under the current rules. Lines come from dialogue.js.
+  function talk2() {
+    const sw = SLOT_WORDS, V = P(victim), odd = {}, gossip = {}, honest = everyone.filter(p => p !== killer), F = (k, type, q, x = {}) => ({ k, ...x, text: factText(type, { V, t: sw[T], T: sw[T], ...q }, rng) });
+    const clean = rng.shuffle(Object.keys(WEAPONS).filter(w => w !== weapon)), calm = rng.shuffle(rooms.filter(r => r !== scene && r !== decoys.scuff && !everyone.some(p => loc[p][T] === r))), told = traceKinds[2], val = traits[killer][told];
+    const brush = () => F('brush', told, { v: val }, { kind: told, val });
+    // two people noticed the third trace, one of them a suspect, so a second murder cannot erase it
+    const a = rng.pick(honest0), b = rng.pick(witnesses.filter(w => w !== accomplice)); odd[a] = brush(); odd[b] = brush();
+    const cw = w => F('cleanw', 'cleanw', { w: WEAPONS[w].name }, { w }), rest = [
+      F('missing', 'missing', { w: WEAPONS[weapon].name, room: rn(home[weapon]), t: sw[Math.max(0, T - 1)] }, { w: weapon, room: home[weapon] }),
+      F('noise', 'noise', { zone: M.D.zones[M.rooms[scene].zone] }, { zone: M.rooms[scene].zone }), F('stash', 'stash', { room: rn(hide) }, { room: hide }),
+      F('alive', 'alive', { r: rn(decoys.token), when: T ? 'at ' + sw[T - 1] : 'before supper' }, { room: decoys.token, slot: T }), F('mess', 'mess', { r: rn(decoys.scuff) }, { room: decoys.scuff }),
+      cw(clean[0]), cw(clean[1]), ...[0, 1].map(i => calm[i] ? F('calm', 'calm', { r: rn(calm[i]) }, { room: calm[i] }) : cw(clean[2 + i]))];
+    rng.shuffle(honest.filter(p => !odd[p])).forEach((p, i) => { odd[p] = rest[i]; });
+    odd[killer] = { lie: 1, ...rng.pick([() => F('calm', 'calm', { r: rn(scene) }, { room: scene }), () => cw(weapon), () => F('mess', 'mess', { r: rn(scene) }, { room: scene })])() };
+    // gossip: two people know the killer's reason, one of them a suspect; the killer slanders somebody
+    const say = (p, q, m, x = {}) => { gossip[p] = { who: q, m, ...x, text: motiveText(m, P(q), V, rng) }; };
+    say(rng.pick(honest0), killer, motives[killer]); say(rng.pick(witnesses), killer, motives[killer]);
+    let pool = []; for (const p of rng.shuffle(honest.filter(p => !gossip[p]))) { if (!pool.some(q => q !== p)) pool = [...pool, ...rng.shuffle(honest0)]; const i = pool.findIndex(q => q !== p); say(p, pool[i], motives[pool[i]]); pool.splice(i, 1); }
+    const mark = rng.pick(honest0); say(killer, mark, rng.pick(Object.values(motives).filter(m => m !== motives[mark])), { lie: 1 });
+    return { odd, gossip };
+  }
 
   // --- what each person noticed ---
   const odd = {}, sw = SLOT_WORDS, empty = rooms.filter(r => r !== scene && !everyone.some(p => loc[p][T] === r));
