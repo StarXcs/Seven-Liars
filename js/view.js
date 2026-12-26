@@ -46,6 +46,14 @@ const View = {
       await new Promise(ok => { const f = n => { const k = Math.min(1, (n - s) / ms); who.x = sx + (x - sx) * k; who.y = sy + (y - sy) * k; k < 1 ? requestAnimationFrame(f) : ok(); }; requestAnimationFrame(f); }); }
     who.moving = 0;
   },
+  // When time moves with the player, people keep walking on their own while you do things.
+  nudge(moves, ms = 140) {
+    for (const [id, from, ...go] of moves) {
+      let w = this.walkers[id]; if (w && w.q) { w.q.push(...go); continue; } if (![from, ...go].some(([x, y]) => Engine.canSee(this.G, x, y))) continue;
+      w = this.walkers[id] = { x: from[0], y: from[1], moving: 1, q: go.slice() }; (async () => { while (w.q.length) { const t = w.q.shift(); await this.slide(w, [t], w.q.length > 2 ? ms / 2 : ms); } if (this.walkers[id] === w) delete this.walkers[id]; })();
+    }
+  },
+  async quiet(max) { const t = performance.now(); while (Object.keys(this.walkers).length && performance.now() - t < max) await new Promise(r => setTimeout(r, 30)); },
   async crowd(moves) {
     const { G } = this, jobs = [];
     for (const id in moves) { const p = moves[id]; if (!p.some(([x, y]) => Engine.canSee(G, x, y))) continue; const w = this.walkers[id] = { x: p[0][0], y: p[0][1], moving: 1 }; jobs.push(this.slide(w, p.slice(1), 62).then(() => { delete this.walkers[id]; })); }
@@ -103,8 +111,8 @@ const View = {
     // to the screen, crisp
     const x = this.x, z = this.zoom * this.d; x.imageSmoothingEnabled = false; x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(this.buf, 0, 0, vw * z, vh * z);
     // names
-    if (!this.hideNames) { const fs = Math.max(1, Math.round(1.4 * this.d)) * 10, tags = []; x.font = `${fs}px Liar, monospace`; x.textAlign = 'center'; x.textBaseline = 'middle';
-      for (const p of list) { if (p.me) continue; const X = (Math.round(p.x * 16) + 8 - ox) * z, Y0 = (Math.round(p.y * 16) - oy - 18) * z - 7 * this.d, n = PEOPLE[p.id].short, w = x.measureText(n).width + 10 * this.d, sus = CAST[p.id], asked = S.asked[p.id] && S.asked[p.id].w; let Y = Y0; for (let q = 0; q < 6 && tags.some(g => Math.abs(g[0] - X) < (g[2] + w) / 2 + 6 && Math.abs(g[1] - Y) < 20 * this.d); q++) Y -= 20 * this.d; tags.push([X, Y, w]); x.fillStyle = 'rgba(31,16,41,.88)'; x.fillRect(X - w / 2, Y - 9 * this.d, w, 18 * this.d); x.fillStyle = sus ? PEOPLE[p.id].color : '#8d7a9b'; x.fillRect(X - w / 2, Y + 7 * this.d, w, 2 * this.d); x.fillStyle = '#fff'; x.fillText(n, X, Y); if (S.tips && S.tips[p.id] && !sc) { x.fillStyle = '#ff5a4a'; x.fillRect(X + w / 2 - 4 * this.d, Y - 15 * this.d, 14 * this.d, 16 * this.d); x.fillStyle = '#fff'; x.fillText('!', X + w / 2 + 3.5 * this.d, Y - 7 * this.d); } else if (!asked && !sc) { x.fillStyle = '#e0b04a'; x.fillRect(X + w / 2 - 2 * this.d, Y - 12 * this.d, 7 * this.d, 7 * this.d); } } }
+    if (!this.hideNames) { const big = this.text || 1, u = this.d * big, fs = Math.max(1, Math.round(1.4 * this.d * big)) * 10, tags = []; x.font = `${fs}px Liar, monospace`; x.textAlign = 'center'; x.textBaseline = 'middle';
+      for (const p of list) { if (p.me || (sc && sc.only && p.id !== sc.only)) continue; const X = (Math.round(p.x * 16) + 8 - ox) * z, Y0 = (Math.round(p.y * 16) - oy - 18) * z - 7 * u, n = PEOPLE[p.id].short, w = x.measureText(n).width + 10 * u, sus = CAST[p.id], asked = S.asked[p.id] && S.asked[p.id].w; let Y = Y0; for (let q = 0; q < 6 && tags.some(g => Math.abs(g[0] - X) < (g[2] + w) / 2 + 6 && Math.abs(g[1] - Y) < 20 * this.d); q++) Y -= 20 * this.d; tags.push([X, Y, w]); x.fillStyle = 'rgba(31,16,41,.88)'; x.fillRect(X - w / 2, Y - 9 * u, w, 18 * u); x.fillStyle = sus ? PEOPLE[p.id].color : '#8d7a9b'; x.fillRect(X - w / 2, Y + 7 * u, w, 2 * u); x.fillStyle = '#fff'; x.fillText(n, X, Y); if (S.tips && S.tips[p.id] && !sc) { x.fillStyle = '#ff5a4a'; x.fillRect(X + w / 2 - 4 * this.d, Y - 15 * this.d, 14 * this.d, 16 * this.d); x.fillStyle = '#fff'; x.fillText('!', X + w / 2 + 3.5 * this.d, Y - 7 * this.d); } else if (!asked && !sc) { x.fillStyle = '#e0b04a'; x.fillRect(X + w / 2 - 2 * this.d, Y - 12 * this.d, 7 * this.d, 7 * this.d); } } }
   },
   // fireflies over the abbey, leaves over the village
   drift(dt, ox, oy) {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Seven Liars</title>
-<meta name="claude:search" content="A turn-based pixel art murder mystery game seen from above. The player picks a theme (1920s, medieval or cyberpunk), one of seven detectives and one of nine maps such as a mansion, a castle or a neon alley, then searches rooms, questions suspects, checks alibis and names who, with what, where and why. Every case is generated fresh. Similar in spirit to classic whodunit board games.">
+<meta name="claude:search" content="A pixel art murder mystery game seen from above, played turn by turn or with time that only moves when you do. The player picks a theme (1920s, medieval or cyberpunk), one of seven detectives and one of nine maps such as a mansion, a castle or a neon alley, then searches rooms, questions suspects, checks alibis, shows people evidence, and proves who, with what, where and why in a finale in front of everyone. Every case is generated fresh. Similar in spirit to classic whodunit board games.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -15,11 +15,14 @@
     <h2>Pick a theme</h2><p class="note">Each theme has its own cast, weapons and three maps.</p><div id="themes" class="maps"></div>
     <h2>Where did it happen?</h2><div id="maps" class="maps"></div>
     <h2>Who are you tonight?</h2><p class="note">You play one of the seven. The other six are the suspects.</p><div id="cast" class="cast"></div><div id="perk" class="perk"></div>
+    <h2>How do you want to play?</h2><div id="modes" class="levels two"></div>
     <h2>How hard?</h2><div id="levels" class="levels"></div>
+    <h2>Add a twist?</h2><p class="note">You unlock these as your rank goes up.</p><div id="twists" class="levels two"></div>
     <div class="go"><button class="btn red" id="b-start">Start a new case</button><button class="btn" id="b-random">Surprise me</button><button class="btn" id="b-daily">Today's case</button><button class="btn" id="b-guide">Guided case</button></div>
-    <details class="more"><summary>Case code, record and rules</summary>
-      <form id="codeform"><label for="code">Replay a case by its code</label><div class="row"><input id="code" autocomplete="off" spellcheck="false" placeholder="MN2-VEX-1A2B3C"><button class="btn" type="submit">Open</button></div><p id="codemsg" class="note" role="status"></p></form>
-      <div id="record"></div><button class="btn" id="b-rules">How to play</button>
+    <h2>Your record</h2><div id="record"></div><button class="btn wide" id="b-record">Ranks, badges and past cases</button>
+    <details class="more"><summary>Case code, rules and text size</summary>
+      <form id="codeform"><label for="code">Replay a case by its code</label><div class="row"><input id="code" autocomplete="off" spellcheck="false" placeholder="MN4-VEX-1A2B3C"><button class="btn" type="submit">Open</button></div><p id="codemsg" class="note" role="status"></p></form>
+      <div class="row wrap"><button class="btn" id="b-rules">How to play</button><button class="btn" id="b-text">Text size</button></div>
     </details>
   </section>
 </main>
@@ -38,6 +41,7 @@
 <script src="js/dialogue.js"></script>
 <script src="js/case.js"></script>
 <script src="js/engine.js"></script>
+<script src="js/rules3.js"></script>
 <script src="js/art-people.js"></script>
 <script src="js/art-people-themes.js"></script>
 <script src="js/art-world.js"></script>
@@ -47,6 +51,8 @@
 <script src="js/audio.js"></script>
 <script src="js/view.js"></script>
 <script src="js/coach.js"></script>
+<script src="js/career.js"></script>
+<script src="js/finale.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>

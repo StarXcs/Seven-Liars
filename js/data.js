@@ -10,7 +10,7 @@ let CAST = {
     look: { skin: '#f0cfae', hair: '#dfe4ee', hs: 'bob', top: '#1f7f7a', trim: '#e8f4f0', kind: 'coat', lips: '#a8323e', brow: 'sharp', earring: '#ffe08a' },
     hi: ['Make it quick. I have steady hands and little patience.', 'You look pale. Sit, or ask.', 'I have seen worse nights. Not many.'] },
   hale: { name: 'Captain Rourke Hale', short: 'Hale', job: 'Retired sea captain', color: '#4169c4',
-    pk: 'stride', perk: 'Long Stride', perkText: '20 steps a turn instead of 15.',
+    pk: 'stride', perk: 'Long Stride', perkText: '22 steps a turn instead of 18.',
     look: { skin: '#e0a583', hair: '#f1efe8', hs: 'short', hat: 'captain', hatc: '#22356e', beard: 'full', top: '#22356e', trim: '#f0c24b', kind: 'coat', brow: 'thick' },
     hi: ['Speak up, the wind took half my hearing.', 'I have buried better men at sea.', 'Aye? Out with it.'] },
   odette: { name: 'Lady Odette Marlowe', short: 'Odette', job: 'Widowed socialite', color: '#9a5bd0',
@@ -138,7 +138,14 @@ let TWISTS = {
 };
 
 const LEVELS = {
-  easy: { name: 'Amateur', turns: 36, turns2: 42, acc: 3, twists: 0, kills: 1, grace: 9, auto: true, mult: 1, text: '42 turns, 3 accusations, no twist. Your case file marks proof for you.' },
-  normal: { name: 'Inspector', turns: 30, turns2: 34, acc: 2, twists: 1, kills: 2, grace: 5, auto: true, mult: 1.5, text: '34 turns, 2 accusations, 1 random twist.' },
-  hard: { name: 'Legend', turns: 26, turns2: 30, acc: 1, twists: 2, kills: 3, grace: 4, auto: false, mult: 2.5, text: '30 turns, 1 accusation, 2 twists. You mark the case file yourself.' }
+  easy: { name: 'Amateur', turns: 36, turns2: 42, acc: 3, twists: 0, kills: 1, grace: 9, auto: true, mult: 1, text: '42 turns, 3 accusations, no twist. Your case file marks proof for you.',
+    v3: { need: 3, chases: 2, text: '42 turns, 3 accusations, no twist. Your case file marks proof for you, and three good pieces of proof win the finale.' } },
+  normal: { name: 'Inspector', turns: 30, turns2: 34, acc: 2, twists: 1, kills: 2, grace: 5, auto: true, mult: 1.5, text: '34 turns, 2 accusations, 1 random twist.',
+    v3: { turns2: 28, need: 4, chases: 1, text: '28 turns, 2 accusations, 1 random twist. You need four good pieces of proof in the finale.' },
+    v4: { turns2: 27, text: '27 turns, 2 accusations, 1 random twist. You need four good pieces of proof in the finale.' } },
+  hard: { name: 'Legend', turns: 26, turns2: 30, acc: 1, twists: 2, kills: 3, grace: 4, auto: false, mult: 2.5, text: '30 turns, 1 accusation, 2 twists. You mark the case file yourself.',
+    v3: { turns2: 25, need: 4, chases: 1, text: '25 turns, 1 accusation, 2 twists. You mark the case file yourself.' },
+    v4: { turns2: 24, text: '24 turns, 1 accusation, 2 twists. You mark the case file yourself.' } }
 };
+// The newer rules (v 3 and up) adjust the levels. Older cases keep the numbers they were made with.
+const levelOf = (d, v) => v >= 3 ? { ...LEVELS[d], ...LEVELS[d].v3, ...(v >= 4 ? LEVELS[d].v4 : {}) } : LEVELS[d];

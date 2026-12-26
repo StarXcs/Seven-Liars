@@ -9,7 +9,7 @@ addTheme('medieval', {
   CAST: {
     isolde: { name: 'Isolde Fenn', short: 'Isolde', job: 'Village healer', color: '#4fa38a', pk: 'autopsy', perk: 'Healer', perkText: 'One look at a body tells you everything. Others need three.',
       look: { skin: '#efc8a4', hair: '#b5452a', hs: 'wavy', hat: 'hood', hatc: '#2f6f5e', top: '#35806c', trim: '#e6d9a8', kind: 'robe', lips: '#b24a48' }, hi: ['Hold still. You are bleeding. No? Good.', 'I mend people. I do not unmend them.', 'Ask quickly, the poultice is cooling.'] },
-    aldous: { name: 'Sir Aldous Thorne', short: 'Aldous', job: 'Knight errant', color: '#5b7fc4', pk: 'stride', perk: 'Long March', perkText: '20 steps a turn instead of 15.',
+    aldous: { name: 'Sir Aldous Thorne', short: 'Aldous', job: 'Knight errant', color: '#5b7fc4', pk: 'stride', perk: 'Long March', perkText: '22 steps a turn instead of 18.',
       look: { skin: '#e2ac84', hair: '#6b4a2c', hs: 'short', hat: 'helm', hatc: '#a9b3c4', beard: 'thin', top: '#a9b3c4', trim: '#3b62b0', kind: 'plate', brow: 'thick', scar: 1 }, hi: ['By my sword, I speak plainly.', 'I have fought dragons. Small ones.', 'Honour asks. Honour answers.'] },
     maribel: { name: 'Countess Maribel Vane', short: 'Maribel', job: 'Countess', color: '#b04a78', pk: 'charm', perk: 'Noble Charm', perkText: 'Your first question to each person is free.',
       look: { skin: '#7a4a30', hair: '#201418', hs: 'long', hat: 'crown', hatc: '#f0c24b', top: '#9a2f5e', trim: '#f0c24b', kind: 'dress', lips: '#c23a58', pearls: 1, earring: '#f0c24b' }, hi: ['You may approach. That is close enough.', 'I outlived two husbands and one dragon scare.', 'Do sit. No, not on that.'] },

@@ -9,7 +9,7 @@ addTheme('cyber', {
   CAST: {
     nova: { name: 'Dr. Nova Reyes', short: 'Nova', job: 'Street surgeon', color: '#34c0b0', pk: 'autopsy', perk: 'Body Scan', perkText: 'One look at a body tells you everything. Others need three.',
       look: { skin: '#c98a62', hair: '#2fd0c0', hs: 'undercut', top: '#dfe9ee', trim: '#34c0b0', kind: 'coat', lips: '#a8405a', eye: '#4dffe0' }, hi: ['Cash or credits. Then we talk.', 'I put people back together. Mostly.', 'You have a pulse. Lucky you.'] },
-    kade: { name: 'Kade Mercer', short: 'Kade', job: 'Courier', color: '#4a7cf0', pk: 'stride', perk: 'Hover Boots', perkText: '20 steps a turn instead of 15.',
+    kade: { name: 'Kade Mercer', short: 'Kade', job: 'Courier', color: '#4a7cf0', pk: 'stride', perk: 'Hover Boots', perkText: '22 steps a turn instead of 18.',
       look: { skin: '#8a5638', hair: '#f0f4ff', hs: 'short', hat: 'cap', hatc: '#2f57d0', top: '#2a3a6e', trim: '#58d0ff', kind: 'neon', brow: 'sharp' }, hi: ['Clock is ticking. It always is.', 'I deliver. I do not open the box.', 'Fastest legs in the sector. Ask them.'] },
     vesper: { name: 'Vesper Lane', short: 'Vesper', job: 'Fixer', color: '#e0409a', pk: 'charm', perk: 'Smooth Talk', perkText: 'Your first question to each person is free.',
       look: { skin: '#f2d0c0', hair: '#ff5ab0', hs: 'bob', top: '#2a1430', trim: '#ff5ab0', kind: 'dress', lips: '#ff3a8a', earring: '#58f0ff', glasses: 'mirror', glassc: '#ff8ad0' }, hi: ['Everyone owes me. Even you, soon.', 'Darling, I sell answers.', 'I never raise my voice. Only my price.'] },

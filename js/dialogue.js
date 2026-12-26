@@ -80,6 +80,8 @@ for (const id in MORE) PEOPLE[id].hi.push(...MORE[id]);
 // Pick an opening line that fits what has happened so far.
 function greetLine(G, id) {
   const { S } = G, V = VOICES[VOICE[id]], n = (S.talks || (S.talks = {}))[id] = ((S.talks || {})[id] || 0) + 1, r = k => hashText(S.opt.seed, id, S.turn * 7 + k), pick = (L, k) => L[Math.floor(r(k) * L.length)], a = S.asked[id] || {};
+  if (G.v3 && Engine.isMad(G, id)) return pick(['Not now. I have nothing to say to you.', 'We are done talking for a while.', 'Walk away. Before I say something.'], 21);
+  if (G.v3 && S.grief[id] && r(22) < .85) return pick([d => `${d} was my friend. Find out who did this.`, d => `I keep looking at the door as if ${d} might walk in.`, d => `Do not tell me it will be all right. ${d} is dead.`], 23)(P(S.grief[id]));
   if (S.wrong.some(w => w[0] === id) && r(1) < .7) return pick(V.accused, 2);
   if (S.blackout && r(3) < .75) return pick(V.dark, 4);
   if (a.c && r(5) < .6) return pick(V.caught, 6);

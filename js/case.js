@@ -1,6 +1,8 @@
 // The mystery generator. It simulates the evening first, then derives every clue and statement from what really happened.
-// Cases with opt.v === 2 use the current rules (motive matters, some clues only come from people, two signs prove the room).
-// Older case codes and saves have no opt.v and keep the original rules, so they still give the same mystery.
+// opt.v says which rules a case was made with, so an old code or save always gives the same mystery:
+//   none: the original rules. 2: motive matters, some clues only come from people, two signs prove the room.
+//   3: the same mystery as 2, plus friends, rivals and the rest of rules3.js.
+//   4: the current rules. Like 3, but every twist is equally likely, and the balance is adjusted (TUNE in rules3.js).
 function makeRng(seed) {
   let a = seed >>> 0;
   const r = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -16,15 +18,18 @@ const listNames = ids => { const n = ids.map(P); return n.length < 2 ? n.join(''
 
 function makeCase(opt, M) {
   const rng = makeRng(opt.seed);
-  for (let tries = 0; tries < 400; tries++) { const c = tryCase(opt, M, rng); if (c) return c; }
+  // Draw the twists once. Drawing them again on every retry made the twists that are easy to build turn up far too often.
+  if (opt.v >= 4 && !opt.twists) { const pool = Object.keys(TWISTS).filter(k => !(opt.tw === 'double' && k === 'frame')), t = rng.shuffle(pool).slice(0, levelOf(opt.diff, opt.v).twists); if (opt.tw) t.splice(0, 1, opt.tw); opt = { ...opt, twists: t }; }
+  for (let tries = 0; tries < 400; tries++) { const c = tryCase(opt, M, rng); if (c) return opt.v >= 3 ? addTies(c, M, rng) : c; }
   throw new Error('case generation failed');
 }
 
 function tryCase(opt, M, rng) {
-  const v2 = opt.v === 2, L = LEVELS[opt.diff], rooms = M.roomIds, rn = r => M.rooms[r].name;
+  const v2 = opt.v >= 2, L = levelOf(opt.diff, opt.v), rooms = M.roomIds, rn = r => M.rooms[r].name;
   const suspects = rng.shuffle(Object.keys(CAST).filter(k => k !== opt.me));
   const ex = rng.shuffle(Object.keys(EXTRAS)), victim = ex[0], witnesses = ex.slice(1, 7);
-  const twists = opt.twists || rng.shuffle(Object.keys(TWISTS)).slice(0, L.twists), tw = k => twists.includes(k);
+  const twists = opt.twists || rng.shuffle(Object.keys(TWISTS)).slice(0, L.twists); if (opt.tw && !opt.twists) twists.splice(0, 1, opt.tw);   // a twist picked by the player
+  const tw = k => twists.includes(k);
   const killer = rng.pick(suspects), weapon = rng.pick(Object.keys(WEAPONS)), scene = rng.pick(rooms), T = rng.int(3);
   const everyone = [...suspects, ...witnesses], honest0 = suspects.filter(s => s !== killer);
 
@@ -109,6 +114,10 @@ function tryCase(opt, M, rng) {
     if (!opts.length) return null; patsy = rng.pick(opts);
     if (!put({ k: 'trace', kind, val: traits[patsy][kind], planted: 1 })) return null;
   }
+  if (tw('double')) { // two planted clues that agree with each other
+    const two = traceKinds.slice(0, 2), opts = honest0.filter(s => two.every(k => traits[s][k] !== traits[killer][k]));
+    if (!opts.length || patsy) return null; patsy = rng.pick(opts); for (const kind of two) if (!put({ k: 'trace', kind, val: traits[patsy][kind], planted: 1 })) return null;
+  }
   if (accomplice && !put({ k: 'bribe', who: accomplice })) return null;
   for (const t of ['lantern', 'coffee', 'glass']) put({ k: 'tool', tool: t });
   if (sealed && !put({ k: 'tool', tool: 'key' })) return null;
@@ -117,7 +126,7 @@ function tryCase(opt, M, rng) {
   const pr = rng.shuffle(rooms), passages = [[pr[0], pr[1]], [pr[2], pr[3]]], passSpot = {};
   for (const p of passages) for (const r of p) passSpot[r] = rng.pick(M.spots[r]).id;
 
-  if (v2) return { v: 2, suspects, witnesses, victim, killer, weapon, scene, T, hide, home, loc, claim, saw, vloc, liars, loner, accomplice, patsy, traits, traceKinds, told: traceKinds[2], spare, motives, decoys, spots, passages, passSpot, ...talk2(), twists, sealed };
+  if (v2) return { v: opt.v, suspects, witnesses, victim, killer, weapon, scene, T, hide, home, loc, claim, saw, vloc, liars, loner, accomplice, patsy, traits, traceKinds, told: traceKinds[2], spare, motives, decoys, spots, passages, passSpot, ...talk2(), twists, sealed };
 
   // Statements under the current rules. Lines come from dialogue.js.
   function talk2() {
